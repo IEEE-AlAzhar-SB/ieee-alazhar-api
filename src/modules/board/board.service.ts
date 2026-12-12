@@ -1,8 +1,10 @@
 import {
 	boardMembersProps,
+	COMMITTEE_POSITIONS,
 	OFFICER_POSITIONS,
 	BOARD_TYPES,
 	type BoardMember,
+	type CommitteePosition,
 	type MemberType,
 	type OfficerPosition,
 } from "./board.types.js";
@@ -252,10 +254,11 @@ const sortMembers = (
 		const trackCmp = (a.track ?? "").localeCompare(b.track ?? "");
 		if (trackCmp !== 0) return trackCmp;
 
-		// 2. Within same track: head before vice
-		if (a.position === "head") return -1;
-		if (b.position === "head") return 1;
-		return 0;
+		// 2. Within same track: follow COMMITTEE_POSITIONS order (mentor → head → vice)
+		return (
+			COMMITTEE_POSITIONS.indexOf(a.position as CommitteePosition) -
+			COMMITTEE_POSITIONS.indexOf(b.position as CommitteePosition)
+		);
 	});
 };
 
@@ -283,7 +286,7 @@ const groupTechnicalMembers = (
 		}
 	}
 
-	// Sort within each group: track A→Z, head before vice within same track
+	// Sort within each group: track A→Z, then COMMITTEE_POSITIONS order within same track
 	for (const groupName of Object.keys(result) as TechnicalTrackGroup[]) {
 		result[groupName] = sortMembers("technical", result[groupName]);
 	}

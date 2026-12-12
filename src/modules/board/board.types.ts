@@ -38,15 +38,15 @@ export const TECHNICAL_TRACKS = [
 	"cyber security",
 	"data analysis",
 	"data science",
-	"digital iC",
+	"digital ic",
 	"embedded systems",
 	"front end",
 	"flutter",
-	"ioT",
+	"iot",
 	"java",
 	"linux administration",
 	"network",
-	"pCB design",
+	"pcb design",
 	"power distribution",
 	"problem solving",
 	"python",
@@ -113,6 +113,7 @@ export type Gender = (typeof GENDERS)[number];
 export type BoardPosition = (typeof BOARD_POSITIONS)[number];
 export type MemberType = (typeof BOARD_TYPES)[number];
 export type OfficerPosition = (typeof OFFICER_POSITIONS)[number];
+export type CommitteePosition = (typeof COMMITTEE_POSITIONS)[number];
 
 export type BoardTrack = (typeof ALL_TRACKS)[number];
 
