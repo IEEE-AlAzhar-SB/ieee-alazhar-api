@@ -32,16 +32,16 @@ export const TECHNICAL_TRACKS = [
 	"ai",
 	"automation & control",
 	"back end",
-	"c++",
 	"c language",
+	"c++",
 	"cloud & devops",
 	"cyber security",
 	"data analysis",
 	"data science",
 	"digital ic",
 	"embedded systems",
-	"front end",
 	"flutter",
+	"front end",
 	"iot",
 	"java",
 	"linux administration",
@@ -58,17 +58,17 @@ export const TECHNICAL_TRACKS = [
 
 export const BRANDING_TRACKS = [
 	"graphic design",
-	"video editing",
-	"social media marketing",
 	"photography",
+	"social media marketing",
+	"video editing",
 ] as const;
 
 export const OPERATION_TRACKS = [
-	"pr&fr",
-	"logistic",
-	"hr",
-	"operation management",
 	"financial accounting",
+	"hr",
+	"logistic",
+	"operation management",
+	"pr&fr",
 ] as const;
 
 export const ALL_TRACKS = [
