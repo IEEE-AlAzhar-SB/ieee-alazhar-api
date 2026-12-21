@@ -115,14 +115,47 @@ A form's `fields` array drives the UI. Each field has: `key`, `type`, `label`, `
 | `radio`    | radio group from `options`    | `string` (one option)                 |
 | `checkbox` | checkbox group from `options` | `string[]` (selected options)         |
 | `date`     | date input                    | ISO date string (e.g. `"2026-08-20"`) |
+| `image`    | image upload (see below)      | image object (see below)              |
 
 Notes:
 
 - Sort fields by `order` when rendering (they are already sorted in the DTO).
 - `required: false` → empty value allowed; `required: true` → must be provided.
 - **Admin dashboard only:** String types may carry `minLength`/`maxLength`/`pattern`; `number` may carry `min`/`max` — apply them as native HTML constraints (`minlength`, `maxlength`, `pattern`, `min`, `max`).
-- `options` only exists for `select`/`radio`/`checkbox` and is non-empty.
+- `options` only exists for `select`/`radio`/`checkbox`/`committeeSelector` and is non-empty.
+- `image` fields do **not** accept `options`, `minLength`, `maxLength`, `pattern`, `min`, or `max`. They do support `required`.
 - Field-specific error text lives in the API's validation errors — surface `message` from the error response.
+
+### `image` field (signed-upload flow)
+
+`image` is a metadata reference, not a raw file upload. The frontend uploads the file separately (signed upload flow), then submits the resulting metadata as the field value.
+
+**Exact answer object stored at `submission.data[fieldKey]`:**
+
+```json
+{
+  "publicId": "forms/ieee-spring-2026/abc123",
+  "secureUrl": "https://res.cloudinary.com/<cloud>/image/upload/...",
+  "uploadedAt": "2026-12-21T10:15:30.000Z",
+  "assetId": "optional-provider-asset-id",
+  "format": "png",
+  "bytes": 245760,
+  "width": 1200,
+  "height": 800
+}
+```
+
+Validation rules (server-enforced, strict object — unknown keys rejected):
+- `publicId` (required): non-empty string matching `^[a-zA-Z0-9/_-]+$`
+- `secureUrl` (required): valid URL, must start with `https://`
+- `uploadedAt` (required): ISO datetime string
+- `assetId` (optional): non-empty string
+- `format` (optional): one of `"jpg" | "jpeg" | "png" | "webp"`
+- `bytes` (optional): positive integer
+- `width` (optional): positive integer
+- `height` (optional): positive integer
+
+Required `image` field → the whole object is required. Optional `image` field → omit the key (or send the full valid object).
 
 ---
 
@@ -237,3 +270,4 @@ All admin endpoints: `401` if not logged in, `403` if the session is not an admi
 5. **Show the API's `message` on errors** — they are already human-readable and localized to the field/action.
 6. **Duplicate email submissions are rejected with `409`** — treat it as "already registered", not a generic failure.
 7. **Admin dashboard must use `/api/v1/admin/forms/...`** — the public `/api/v1/forms/:slug` strips validation data.
+8. **Structural field edits (add/remove/reorder, `type`/`required`) are blocked once a form has submissions** (`currentSubmissionCount > 0`); the API returns `409`.
