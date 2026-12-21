@@ -148,6 +148,22 @@ const boardYear = z
   )
   .openapi({ example: 2026 });
 
+export const avatarRefSchema = z
+  .object({
+    publicId: z.string().min(1).max(512).openapi({
+      example: "board/avatars/3f4d0d9f-5f2f-4b6a-a8d0-5f8f2f2f2f2f",
+    }),
+    secureUrl: z.url().max(2048).optional().openapi({
+      example:
+        "https://res.cloudinary.com/demo/image/upload/v1700000000/board/avatars/example.jpg",
+    }),
+  })
+  .strict()
+  .openapi("BoardAvatarRef", {
+    description:
+      "Reference to a confirmed Cloudinary upload intent (board_avatar). The server verifies the publicId against a confirmed upload intent and uses the intent's stored secureUrl/publicId as source of truth.",
+  });
+
 const baseBoardMemberSchema = z.object({
   name: z.string().min(1, "Name is required").openapi({ example: "John Doe" }),
   bio: z.string().min(2).max(500).optional().openapi({
@@ -156,6 +172,7 @@ const baseBoardMemberSchema = z.object({
   email: z.email().optional().openapi({ example: "john.doe@example.com" }),
   linkedin_url,
   boardYear: boardYear.default(() => new Date().getFullYear()),
+  avatar: avatarRefSchema.optional(),
   createdAt: z.date().optional(),
 });
 
@@ -257,10 +274,18 @@ export const updateBoardMemberSchema = z
       .optional()
       .nullable()
       .openapi({ example: "back end" }),
+    avatar: avatarRefSchema.optional(),
     updatedAt: z.date().optional(),
   })
   .superRefine(verifyStructuralAlignment) // Clean callback injection
   .openapi("updateBoardMemberSchema");
+
+export const updateBoardAvatarSchema = z
+  .object({
+    avatar: avatarRefSchema,
+  })
+  .strict()
+  .openapi("updateBoardAvatarSchema");
 
 // Clean Outbound Data Transfer Object
 export const boardMemberDTO = z
@@ -301,7 +326,9 @@ export const boardMemberDTO = z
   })
   .openapi("BoardMemberDTO");
 
+export type AvatarRef = z.infer<typeof avatarRefSchema>;
 export type AddBoardMember = z.infer<typeof addBoardMemberSchema>;
 export type GetBoard = z.infer<typeof getBoardSchema>;
 export type BoardId = z.infer<typeof boardIdSchema>;
 export type UpdateBoardMember = z.infer<typeof updateBoardMemberSchema>;
+export type UpdateBoardAvatar = z.infer<typeof updateBoardAvatarSchema>;

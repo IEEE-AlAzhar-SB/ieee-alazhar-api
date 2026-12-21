@@ -5,6 +5,7 @@ import {
   boardMemberDTO,
   boardIdSchema,
   addBoardMemberSchema,
+  updateBoardAvatarSchema,
   updateBoardMemberSchema,
 } from "./board.schema.js";
 import { BOARD_TYPES, GENDERS } from "./board.types.js";
@@ -91,7 +92,7 @@ registry.registerPath({
   responses: {
     200: {
       description:
-        "Static configuration constants — memberTypes, positions, tracks, and track groups",
+        "Static configuration constants - memberTypes, positions, tracks, and track groups",
       content: {
         "application/json": {
           schema: z.object({
@@ -115,6 +116,8 @@ registry.registerPath({
   path: "/api/v1/board",
   tags: ["Board"],
   summary: "Add board member",
+  description:
+    "Creates a board member. Avatar is optional and uses signed-direct upload: the client uploads to Cloudinary via /api/v1/uploads/signature (purpose=board_avatar), confirms via /api/v1/uploads/confirm, then sends the confirmed { publicId, secureUrl? } reference here. The server verifies the confirmed board_avatar intent and stores the intent's secureUrl/publicId.",
   security: [{ cookieAuth: [] }],
   request: {
     body: {
@@ -149,28 +152,22 @@ registry.registerPath({
   path: "/api/v1/board/{id}/avatar",
   tags: ["Board"],
   summary: "Update board avatar",
+  description:
+    "Replaces a board member avatar using a confirmed signed-direct upload reference. The client uploads to Cloudinary via /api/v1/uploads/signature (purpose=board_avatar), confirms via /api/v1/uploads/confirm, then sends { avatar: { publicId, secureUrl? } }. The server verifies the confirmed board_avatar intent, stores the intent's secureUrl/publicId, and deletes the previous avatar only after a successful save.",
   security: [{ cookieAuth: [] }],
   request: {
     params: boardIdSchema,
     body: {
       content: {
-        "multipart/form-data": {
-          schema: {
-            type: "object",
-            properties: {
-              avatar: {
-                type: "string",
-                format: "binary",
-              },
-            },
-          },
+        "application/json": {
+          schema: updateBoardAvatarSchema,
         },
       },
     },
   },
   responses: {
     200: {
-      description: "Successful response with uploaded avatar",
+      description: "Successful response with updated board member",
       content: {
         "application/json": {
           schema: boardMemberDTO,
@@ -180,7 +177,7 @@ registry.registerPath({
     400: { description: "Bad request due to invalid request body" },
     401: { description: "Unauthorized due to missing authentication" },
     403: { description: "Forbidden due to insufficient permissions" },
-    404: { description: "Board member not found" },
+    404: { description: "Board member or confirmed upload not found" },
     422: { description: "Unprocessable entity due to invalid request body" },
     429: { description: "Too many requests" },
     500: { description: "Internal server error" },
@@ -192,6 +189,8 @@ registry.registerPath({
   path: "/api/v1/board/{id}",
   tags: ["Board"],
   summary: "Update board member",
+  description:
+    "Updates board member fields. When an avatar reference is provided, it must be a confirmed signed-direct upload reference ({ publicId, secureUrl? }) verified by the server; the previous avatar is deleted only after a successful save.",
   security: [{ cookieAuth: [] }],
   request: {
     params: boardIdSchema,
