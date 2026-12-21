@@ -26,6 +26,7 @@ import {
 	MAX_IMAGE_BYTES,
 	type ConfirmedAssetMetadata,
 	type SignedUploadResponse,
+	type UploadIntentStatus,
 } from "./upload-intent.types.js";
 
 const UPLOAD_URL_BASE = "https://api.cloudinary.com/v1_1";
@@ -452,8 +453,8 @@ async function markAttached(
 					fieldKey: context.fieldKey,
 					submissionId: context.submissionId,
 				},
-				// Attached form assets are retained; cleanup targets only orphaned/expired intents.
-				deleteAfter: null,
+				// Retain the retention deadline (uploadedAt+180d) so cleanup can remove the asset after expiry.
+				// Board avatars never get deleteAfter set (null at confirm) and are excluded by cleanup policy.
 			},
 		},
 	);
@@ -570,6 +571,171 @@ async function deleteCloudinaryImages(publicIds: string[]): Promise<void> {
 	}
 }
 
+const CLEANUP_BATCH_LIMIT = 100;
+const BOARD_AVATAR_STALE_MS = 24 * 60 * 60 * 1000;
+
+export type CleanupSummary = {
+	expiredPending: number;
+	deletedOrphans: number;
+	deletedExpiredFormImages: number;
+	failed: number;
+};
+
+type IntentRef = { _id: Types.ObjectId; publicId: string };
+
+async function deleteCloudinaryAndMark(
+	intents: IntentRef[],
+	markStatus: "deleted" | "expired",
+	eligibleStatuses: readonly UploadIntentStatus[],
+): Promise<{ succeeded: number; failed: number }> {
+	if (intents.length === 0) return { succeeded: 0, failed: 0 };
+
+	try {
+		await deleteCloudinaryImages(intents.map((i) => i.publicId));
+	} catch (err) {
+		console.error("[uploads.cleanup] cloudinary batch delete failed", {
+			count: intents.length,
+			publicIds: intents.map((i) => i.publicId),
+			err,
+		});
+		return { succeeded: 0, failed: intents.length };
+	}
+
+	// Cloudinary confirmed ok/not_found for the whole batch; only then mark DB rows.
+	const result = await UploadIntentModel.updateMany(
+		{ _id: { $in: intents.map((i) => i._id) }, status: { $in: [...eligibleStatuses] } },
+		{ $set: { status: markStatus } },
+	);
+
+	// The assets are gone (cloudinary confirmed); treat the full batch as succeeded even if a
+	// concurrent worker already transitioned some rows (idempotent rerun safety).
+	void result;
+	return { succeeded: intents.length, failed: 0 };
+}
+
+/**
+ * Bounded, idempotent cleanup for upload intents. Safe to rerun.
+ *
+ * Policy:
+ * - form_image: delete Cloudinary asset + mark deleted when deleteAfter != null && deleteAfter <= now
+ *   (covers attached form images at uploadedAt+180d and confirmed-but-unattached form images whose
+ *   deleteAfter was set). Attached form images are only removed by this retention rule (never early).
+ * - form_image: expire/delete pending intents whose expiresAt <= now and were never confirmed.
+ *   Best-effort Cloudinary delete in case bytes landed; only mark expired when delete confirms ok/not_found.
+ * - board_avatar: NEVER auto-delete attached board avatars (status==="attached"). Only delete/expire
+ *   unattached board_avatar intents (pending/confirmed) when stale (createdAt older than 24h) —
+ *   best-effort Cloudinary delete then mark deleted when delete confirms ok/not_found.
+ */
+async function runCleanup(now: Date = new Date()): Promise<CleanupSummary> {
+	const summary: CleanupSummary = {
+		expiredPending: 0,
+		deletedOrphans: 0,
+		deletedExpiredFormImages: 0,
+		failed: 0,
+	};
+
+	const staleBefore = new Date(now.getTime() - BOARD_AVATAR_STALE_MS);
+
+	// 1) Pending form_image intents that expired and were never confirmed.
+	const expiredPendingFormImages = await UploadIntentModel.find(
+		{
+			purpose: "form_image",
+			status: "pending",
+			expiresAt: { $lte: now },
+		},
+		{ _id: 1, publicId: 1 },
+	)
+		.sort({ expiresAt: 1 })
+		.limit(CLEANUP_BATCH_LIMIT)
+		.lean();
+
+	{
+		const res = await deleteCloudinaryAndMark(
+			expiredPendingFormImages.map((i) => ({ _id: i._id, publicId: i.publicId })),
+			"expired",
+			["pending"],
+		);
+		summary.expiredPending += res.succeeded;
+		summary.failed += res.failed;
+	}
+
+	// 2) Form images past retention (deleteAfter due). Includes attached form images at
+	// uploadedAt+180d and confirmed-but-unattached form images whose deleteAfter was set.
+	const dueFormImages = await UploadIntentModel.find(
+		{
+			purpose: "form_image",
+			status: { $in: ["confirmed", "attached"] },
+			deleteAfter: { $ne: null, $lte: now },
+		},
+		{ _id: 1, publicId: 1, status: 1 },
+	)
+		.sort({ deleteAfter: 1 })
+		.limit(CLEANUP_BATCH_LIMIT)
+		.lean();
+
+	const dueAttached = dueFormImages.filter((i) => i.status === "attached");
+	const dueOrphans = dueFormImages.filter((i) => i.status === "confirmed");
+
+	{
+		const res = await deleteCloudinaryAndMark(
+			dueOrphans.map((i) => ({ _id: i._id, publicId: i.publicId })),
+			"deleted",
+			["confirmed"],
+		);
+		summary.deletedOrphans += res.succeeded;
+		summary.failed += res.failed;
+	}
+
+	{
+		const res = await deleteCloudinaryAndMark(
+			dueAttached.map((i) => ({ _id: i._id, publicId: i.publicId })),
+			"deleted",
+			["attached"],
+		);
+		summary.deletedExpiredFormImages += res.succeeded;
+		summary.failed += res.failed;
+	}
+
+	// 3) Stale unattached board_avatar intents (pending/confirmed), older than 24h.
+	// NEVER auto-delete attached board avatars with null deleteAfter (live profile photos).
+	const staleBoardAvatars = await UploadIntentModel.find(
+		{
+			purpose: "board_avatar",
+			status: { $in: ["pending", "confirmed"] },
+			createdAt: { $lte: staleBefore },
+		},
+		{ _id: 1, publicId: 1, status: 1 },
+	)
+		.sort({ createdAt: 1 })
+		.limit(CLEANUP_BATCH_LIMIT)
+		.lean();
+
+	const staleBoardPending = staleBoardAvatars.filter((i) => i.status === "pending");
+	const staleBoardConfirmed = staleBoardAvatars.filter((i) => i.status === "confirmed");
+
+	{
+		const res = await deleteCloudinaryAndMark(
+			staleBoardPending.map((i) => ({ _id: i._id, publicId: i.publicId })),
+			"expired",
+			["pending"],
+		);
+		summary.expiredPending += res.succeeded;
+		summary.failed += res.failed;
+	}
+
+	{
+		const res = await deleteCloudinaryAndMark(
+			staleBoardConfirmed.map((i) => ({ _id: i._id, publicId: i.publicId })),
+			"deleted",
+			["confirmed"],
+		);
+		summary.deletedOrphans += res.succeeded;
+		summary.failed += res.failed;
+	}
+
+	return summary;
+}
+
 export const UploadIntentService = {
 	requestSignature,
 	confirmUpload,
@@ -578,6 +744,7 @@ export const UploadIntentService = {
 	getConfirmedAsset,
 	deleteCloudinaryImage,
 	deleteCloudinaryImages,
+	runCleanup,
 	// exported for tests/future callers that need to validate ownership explicitly
 	_assertIntentOwnership: assertIntentOwnership,
 } as const;

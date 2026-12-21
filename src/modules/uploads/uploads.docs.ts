@@ -113,5 +113,38 @@ registry.registerPath({
 	},
 });
 
+const cleanupSummarySchema = z.object({
+	expiredPending: z.number().int().nonnegative(),
+	deletedOrphans: z.number().int().nonnegative(),
+	deletedExpiredFormImages: z.number().int().nonnegative(),
+	failed: z.number().int().nonnegative(),
+});
+
+registry.registerPath({
+	method: "get",
+	path: "/api/v1/uploads/cleanup",
+	tags: ["Uploads"],
+	summary: "Cleanup expired/orphaned upload intents (cron)",
+	description:
+		"Vercel Cron target. Security: requires `Authorization: Bearer <CRON_SECRET>`; missing/invalid secret returns 401. No user auth. " +
+		"Idempotent and bounded per invocation. Policy: (1) form_image pending intents with expiresAt <= now are expired (best-effort Cloudinary delete first; DB marked only when Cloudinary confirms ok/not_found) — counted as expiredPending. " +
+		"(2) form_image intents with deleteAfter != null && deleteAfter <= now are deleted (covers attached form images at uploadedAt+180d and confirmed-but-unattached orphans) — attached counted as deletedExpiredFormImages, confirmed orphans as deletedOrphans. " +
+		"(3) board_avatar attached intents are NEVER auto-deleted; only unattached board_avatar intents (pending/confirmed) stale by createdAt > 24h are cleaned (best-effort delete then mark). " +
+		"Cloudinary deletes are batched (max 100/call); DB rows are marked deleted/expired only when Cloudinary confirms ok/not_found.",
+	security: [{ bearerAuth: [] }],
+	responses: {
+		200: {
+			description: "Cleanup completed (summary counts)",
+			content: {
+				"application/json": {
+					schema: z.object({ data: cleanupSummarySchema }),
+				},
+			},
+		},
+		401: { description: "Missing or invalid cron secret" },
+		500: { description: "Internal server error" },
+	},
+});
+
 // Keep reference so tree-shaking/bundlers don't drop the module before registry is read.
 export const __uploadsDocPurpose = UPLOAD_PURPOSES;

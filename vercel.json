@@ -12,5 +12,11 @@
 			"src": "/(.*)",
 			"dest": "src/server.ts"
 		}
+	],
+	"crons": [
+		{
+			"path": "/api/v1/uploads/cleanup",
+			"schedule": "0 3 * * *"
+		}
 	]
 }
