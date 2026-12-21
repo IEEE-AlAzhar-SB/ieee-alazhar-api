@@ -142,7 +142,6 @@ async function requestSignature(
 	const paramsToSign: Record<string, string | number> = {
 		timestamp,
 		public_id: publicId,
-		folder,
 		tags: tags.join(","),
 		overwrite: "false",
 	};
@@ -178,7 +177,6 @@ async function requestSignature(
 			timestamp,
 			signature,
 			publicId,
-			folder,
 			tags: tags.join(","),
 			overwrite: "false",
 			resourceType: "image",
