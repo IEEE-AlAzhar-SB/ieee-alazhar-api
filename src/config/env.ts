@@ -27,6 +27,7 @@ const envSchema = z.object({
   SANITY_DATASET: z.string(),
   SANITY_USE_CDN: z.coerce.boolean().default(false),
   SANITY_WEBHOOK_SECRET: z.string(),
+  CRON_SECRET: z.string().min(1).optional(),
 });
 
 const env = envSchema.safeParse(process.env);
