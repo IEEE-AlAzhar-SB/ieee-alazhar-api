@@ -70,7 +70,6 @@ export interface SignedUploadResponse {
 	timestamp: number;
 	signature: string;
 	publicId: string;
-	folder: string;
 	tags: string;
 	/** String "false" to match the exact signed Cloudinary param value. */
 	overwrite: "false";
