@@ -18,6 +18,7 @@ export const FIELD_TYPES = [
   "checkbox",
   "date",
   "committeeSelector",
+  "image",
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 

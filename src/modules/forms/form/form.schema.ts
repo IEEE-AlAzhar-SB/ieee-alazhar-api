@@ -159,6 +159,7 @@ export const addFieldSchema = z
     const isChoice = CHOICE_TYPES.has(data.type);
     const isString = STRING_TYPES.has(data.type);
     const isNumber = data.type === "number";
+    const isImage = data.type === "image";
     const opts = data.options;
     const v = data.validation;
 
@@ -188,8 +189,9 @@ export const addFieldSchema = z
       ) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message:
-            "minLength and maxLength only apply to text-based field types",
+          message: isImage
+            ? "minLength and maxLength do not apply to image fields"
+            : "minLength and maxLength only apply to text-based field types",
           path: ["validation"],
         });
       }
@@ -198,8 +200,21 @@ export const addFieldSchema = z
       if (!isNumber && (v.min !== undefined || v.max !== undefined)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "min and max only apply to number fields",
+          message: isImage
+            ? "min and max do not apply to image fields"
+            : "min and max only apply to number fields",
           path: ["validation"],
+        });
+      }
+
+      // pattern only applies to string types
+      if (!isString && v.pattern !== undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: isImage
+            ? "pattern does not apply to image fields"
+            : "pattern only applies to text-based field types",
+          path: ["validation", "pattern"],
         });
       }
 
@@ -447,6 +462,33 @@ function buildFieldZodSchema(field: IFieldDefinition): z.ZodTypeAny {
       schema = z.array(entrySchema, {
         error: em.required ?? "At least one committee affiliation is required",
       }).min(1, em.required ?? "At least one committee affiliation is required");
+      break;
+    }
+
+    case "image": {
+      // Submission value is an uploaded image reference (e.g. from Cloudinary).
+      // The frontend uploads the file separately and submits the resulting metadata.
+      schema = z
+        .object(
+          {
+            publicId: z
+              .string({ error: em.required ?? "Image is required" })
+              .min(1, em.required ?? "Image is required")
+              .regex(/^[a-zA-Z0-9/_-]+$/, "Invalid image publicId"),
+            secureUrl: z
+              .string({ error: em.required ?? "Image is required" })
+              .url("Invalid image URL")
+              .startsWith("https://", "Image URL must use https"),
+            uploadedAt: z.iso.datetime("Invalid image upload timestamp"),
+            assetId: z.string().min(1).optional(),
+            format: z.enum(["jpg", "jpeg", "png", "webp"]).optional(),
+            bytes: z.number().int().positive().optional(),
+            width: z.number().int().positive().optional(),
+            height: z.number().int().positive().optional(),
+          },
+          { error: em.required ?? "Image is required" },
+        )
+        .strict();
       break;
     }
 
