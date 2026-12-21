@@ -194,6 +194,7 @@ async function fetchCloudinaryResource(publicId: string) {
 	try {
 		return (await cloudinary.api.resource(publicId, {
 			resource_type: "image",
+			type: "upload",
 		})) as {
 			public_id?: string;
 			asset_id?: string;
@@ -214,7 +215,17 @@ async function fetchCloudinaryResource(publicId: string) {
 		if (httpCode === 404) {
 			throw new ValidationError("Uploaded asset not found at provider");
 		}
-		throw err;
+		const message =
+			typeof err === "object" && err !== null && "message" in err
+				? String((err as { message?: unknown }).message ?? "Unknown error")
+				: String(err);
+		console.error("[uploads.confirm] cloudinary resource lookup failed", {
+			publicId,
+			httpCode,
+			message,
+			err,
+		});
+		throw new AppError(`Cloudinary verification failed: ${message}`, 502);
 	}
 }
 
