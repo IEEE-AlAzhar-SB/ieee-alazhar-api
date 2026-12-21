@@ -5,10 +5,12 @@ import {
   addBoardMemberSchema,
   boardIdSchema,
   getBoardSchema,
+  updateBoardAvatarSchema,
   updateBoardMemberSchema,
   type AddBoardMember,
   type GetBoard,
   type BoardId,
+  type UpdateBoardAvatar,
   type UpdateBoardMember,
 } from "./board.schema.js";
 import type { TypedRequest } from "../../types/TypedRequest.js";
@@ -16,8 +18,6 @@ import asyncHandler from "../../util/async.handler.js";
 import boardService from "./board.service.js";
 import { isAuthenticated } from "../../middlewares/isAuthenticated.js";
 import { isAdmin } from "../../middlewares/isAdmin.js";
-import upload from "../../middlewares/upload.js";
-import { verifyImageBytes } from "../../middlewares/verifyImageBytes.js";
 import { httpCache } from "../../middlewares/http.caching.js";
 import { CACHE_KEYS, TTL, getCachedData } from "../../infra/cache/cache.js";
 import appEmitter, { CACHE_EVENTS } from "../../infra/cache/cache.events.js";
@@ -109,11 +109,9 @@ router.post(
   isAuthenticated,
   isAdmin,
   uploadRateLimitMiddleware,
-  upload.single("avatar"),
-  verifyImageBytes,
   validate(addBoardMemberSchema),
   asyncHandler(async (req: TypedRequest<AddBoardMember>, res: Response) => {
-    const result = await boardService.addMember(req.validatedBody!, req.file);
+    const result = await boardService.addMember(req.validatedBody!);
 
     appEmitter.emitEvent(CACHE_EVENTS.BOARD_MEMBER_ADDED, {
       boardId: result.id, // adjust to match your actual return shape
@@ -128,8 +126,6 @@ router.patch(
   isAuthenticated,
   isAdmin,
   uploadRateLimitMiddleware,
-  upload.single("avatar"),
-  verifyImageBytes,
   validate(boardIdSchema, "params"),
   validate(updateBoardMemberSchema, "body"),
   asyncHandler(
@@ -138,7 +134,6 @@ router.patch(
       const result = await boardService.updateBoard(
         boardId,
         req.validatedBody!,
-        req.file,
       );
       appEmitter.emitEvent(CACHE_EVENTS.BOARD_UPDATED, { boardId });
       return res.json({ data: result });
@@ -165,18 +160,19 @@ router.patch(
   isAuthenticated,
   isAdmin,
   uploadRateLimitMiddleware,
-  upload.single("avatar"),
-  verifyImageBytes,
   validate(boardIdSchema, "params"),
-  asyncHandler(async (req: TypedRequest<unknown, BoardId>, res: Response) => {
-    const { boardId } = req.validatedParams!;
-    const savedAvatar = await boardService.updateBoardAvatar(
-      boardId,
-      req.file!,
-    );
-    appEmitter.emitEvent(CACHE_EVENTS.BOARD_AVATAR_UPDATED, { boardId });
-    return res.json({ data: savedAvatar });
-  }),
+  validate(updateBoardAvatarSchema, "body"),
+  asyncHandler(
+    async (req: TypedRequest<UpdateBoardAvatar, BoardId>, res: Response) => {
+      const { boardId } = req.validatedParams!;
+      const savedAvatar = await boardService.updateBoardAvatar(
+        boardId,
+        req.validatedBody!,
+      );
+      appEmitter.emitEvent(CACHE_EVENTS.BOARD_AVATAR_UPDATED, { boardId });
+      return res.json({ data: savedAvatar });
+    },
+  ),
 );
 
 router.delete(
