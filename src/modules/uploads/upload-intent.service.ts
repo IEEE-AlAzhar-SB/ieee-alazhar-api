@@ -215,10 +215,25 @@ async function fetchCloudinaryResource(publicId: string) {
 		if (httpCode === 404) {
 			throw new ValidationError("Uploaded asset not found at provider");
 		}
-		const message =
-			typeof err === "object" && err !== null && "message" in err
-				? String((err as { message?: unknown }).message ?? "Unknown error")
-				: String(err);
+		const extractMessage = (value: unknown): string => {
+			if (typeof value === "string") return value;
+			if (value && typeof value === "object") {
+				const obj = value as Record<string, unknown>;
+				const nested =
+					(typeof obj.message === "string" && obj.message) ||
+					(typeof obj.error === "string" && obj.error) ||
+					(obj.message ? extractMessage(obj.message) : "") ||
+					(obj.error ? extractMessage(obj.error) : "");
+				if (nested) return nested;
+				try {
+					return JSON.stringify(value);
+				} catch {
+					return String(value);
+				}
+			}
+			return String(value);
+		};
+		const message = extractMessage(err);
 		console.error("[uploads.confirm] cloudinary resource lookup failed", {
 			publicId,
 			httpCode,
