@@ -17,7 +17,6 @@ const signedUploadDataSchema = z.object({
 	timestamp: z.number().int(),
 	signature: z.string(),
 	publicId: z.string(),
-	folder: z.string(),
 	tags: z.string(),
 	overwrite: z.literal("false"),
 	resourceType: z.literal("image"),
