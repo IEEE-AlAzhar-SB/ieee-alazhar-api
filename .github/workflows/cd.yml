@@ -4,7 +4,13 @@ on:
   push:
     branches:
       - master
-  workflow_dispatch: 
+    paths:
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "vercel.json"
+  workflow_dispatch:
 jobs:
   deploy:
     runs-on: ubuntu-latest
