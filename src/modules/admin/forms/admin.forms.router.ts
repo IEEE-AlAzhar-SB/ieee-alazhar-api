@@ -17,6 +17,10 @@ import {
   slugParamsSchema,
   fieldKeyParamsSchema,
   reorderFieldsSchema,
+  createSectionSchema,
+  updateSectionSchema,
+  sectionKeyParamsSchema,
+  reorderSectionsSchema,
   type CreateFormInput,
   type UpdateFormMetaInput,
   type AddFieldInput,
@@ -25,6 +29,10 @@ import {
   type ReorderFieldsInput,
   type SlugParams,
   type FieldKeyParams,
+  type CreateSectionInput,
+  type UpdateSectionInput,
+  type SectionKeyParams,
+  type ReorderSectionsInput,
 } from "../../forms/form/form.schema.js";
 import appEmitter, {
   CACHE_EVENTS,
@@ -203,6 +211,83 @@ router.post(
       );
       appEmitter.emitEvent(CACHE_EVENTS.FORM_UPDATED, { slug });
       res.json({ data: toAdminFormDTO(form) });
+    },
+  ),
+);
+
+// POST /api/v1/admin/forms/:slug/sections — add a section
+router.post(
+  "/:slug/sections",
+  validate(slugParamsSchema, "params"),
+  validate(createSectionSchema, "body"),
+  generalRateLimitMiddleware,
+  asyncHandler(
+    async (req: TypedRequest<CreateSectionInput, SlugParams>, res: Response) => {
+      const { slug } = req.validatedParams!;
+      const form = await FormService.addSection(
+        slug,
+        req.validatedBody!.title,
+        req.validatedBody!.description,
+        req.validatedBody!.order,
+      );
+      appEmitter.emitEvent(CACHE_EVENTS.FORM_UPDATED, { slug });
+      res.status(201).json({ data: toAdminFormDTO(form) });
+    },
+  ),
+);
+
+// POST /api/v1/admin/forms/:slug/sections/reorder — reorder all sections
+router.post(
+  "/:slug/sections/reorder",
+  validate(slugParamsSchema, "params"),
+  validate(reorderSectionsSchema, "body"),
+  generalRateLimitMiddleware,
+  asyncHandler(
+    async (req: TypedRequest<ReorderSectionsInput, SlugParams>, res: Response) => {
+      const { slug } = req.validatedParams!;
+      const form = await FormService.reorderSections(
+        slug,
+        req.validatedBody!.orderedKeys,
+      );
+      appEmitter.emitEvent(CACHE_EVENTS.FORM_UPDATED, { slug });
+      res.json({ data: toAdminFormDTO(form) });
+    },
+  ),
+);
+
+// PATCH /api/v1/admin/forms/:slug/sections/:sectionKey — update a section
+router.patch(
+  "/:slug/sections/:sectionKey",
+  validate(sectionKeyParamsSchema, "params"),
+  validate(updateSectionSchema, "body"),
+  generalRateLimitMiddleware,
+  asyncHandler(
+    async (req: TypedRequest<UpdateSectionInput, SectionKeyParams>, res: Response) => {
+      const { slug, sectionKey } = req.validatedParams!;
+      const form = await FormService.updateSection(
+        slug,
+        sectionKey,
+        req.validatedBody!.title,
+        req.validatedBody!.description,
+        req.validatedBody!.order,
+      );
+      appEmitter.emitEvent(CACHE_EVENTS.FORM_UPDATED, { slug });
+      res.json({ data: toAdminFormDTO(form) });
+    },
+  ),
+);
+
+// DELETE /api/v1/admin/forms/:slug/sections/:sectionKey — remove a section
+router.delete(
+  "/:slug/sections/:sectionKey",
+  validate(sectionKeyParamsSchema, "params"),
+  generalRateLimitMiddleware,
+  asyncHandler(
+    async (req: TypedRequest<unknown, SectionKeyParams>, res: Response) => {
+      const { slug, sectionKey } = req.validatedParams!;
+      await FormService.removeSection(slug, sectionKey);
+      appEmitter.emitEvent(CACHE_EVENTS.FORM_UPDATED, { slug });
+      res.sendStatus(204);
     },
   ),
 );

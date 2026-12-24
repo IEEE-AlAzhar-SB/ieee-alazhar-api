@@ -7,6 +7,13 @@ import { slugParamsSchema } from "./form.schema.js";
 // Output schemas — mirrors the public DTO (no validation/errorMessages)
 // -----------------------------------------------------------------------
 
+const sectionSchema = z.object({
+  key: z.string().openapi({ example: "personal-info" }),
+  title: z.string().openapi({ example: "Personal Information" }),
+  description: z.string().optional(),
+  order: z.number().int().min(0),
+});
+
 const fieldSchema = z.object({
   key: z.string().openapi({ example: "university_id" }),
   type: z.enum(FIELD_TYPES),
@@ -17,6 +24,7 @@ const fieldSchema = z.object({
   order: z.number().int().min(0),
   options: z.array(z.string()),
   isSystem: z.boolean(),
+  sectionKey: z.string().optional(),
 });
 
 const publicFormSchema = z.object({
@@ -27,6 +35,7 @@ const publicFormSchema = z.object({
   opensAt: z.coerce.date().optional(),
   closesAt: z.coerce.date().optional(),
   fields: z.array(fieldSchema),
+  sections: z.array(sectionSchema),
   submittable: z.boolean(),
   capacityReached: z.boolean(),
 });

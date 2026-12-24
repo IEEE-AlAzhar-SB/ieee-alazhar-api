@@ -49,7 +49,7 @@ export interface IFieldErrorMessages {
 
 export interface IFieldDefinition {
   // Auto-generated from label at creation. Immutable once submissions exist.
-  // The service slugifies the label — admin never writes this directly.
+  // The service slugifies the label - admin never writes this directly.
   key: string;
   type: FieldType;
   label: string;
@@ -64,6 +64,21 @@ export interface IFieldDefinition {
   errorMessages: IFieldErrorMessages;
   // true only for the _email field. Blocks deletion and reordering in the service.
   isSystem: boolean;
+  // Optional reference to a section this field belongs to.
+  // When absent/undefined the field is "ungrouped" (renders in an implicit top block).
+  sectionKey?: string;
+}
+
+// -----------------------------------------------------------------------
+// Section (organization-only, visual headers only)
+// -----------------------------------------------------------------------
+
+/** Stable key for a section — generated at creation; never rewritten on title rename. */
+export interface IFormSection {
+  key: string;
+  title: string;
+  description?: string;
+  order: number;
 }
 
 // -----------------------------------------------------------------------
@@ -85,6 +100,7 @@ export interface IForm {
   // Never derive capacity state from counting submission documents.
   currentSubmissionCount: number;
   fields: IFieldDefinition[];
+  sections: IFormSection[];
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;

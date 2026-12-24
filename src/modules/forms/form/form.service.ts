@@ -250,27 +250,14 @@ async function reorderFields(slug: string, orderedKeys: string[]) {
   const form = await FormModel.findOne({ slug });
   if (!form) throw new NotFoundError("Form");
 
-  // _email must always be position 0 — it is both UI convention and
-  // the assumption the submission service relies on for email extraction.
-  if (orderedKeys[0] !== SYSTEM_EMAIL_KEY) {
-    throw new UnprocessableEntityError(
-      "The email field must remain the first field",
-    );
-  }
-
-  // Validate that the input contains exactly the current non-system field keys.
-  const existingNonSystemKeys = form.fields
-    .filter((f) => !f.isSystem)
-    .map((f) => f.key)
-    .sort();
-
-  const inputNonSystemKeys = orderedKeys
-    .filter((k) => k !== SYSTEM_EMAIL_KEY)
-    .sort();
+  // Validate that the input contains exactly the current full set of field keys
+  // (including system fields like _email) — no extras, no omissions.
+  const existingKeys = form.fields.map((f) => f.key).sort();
+  const inputKeys = [...orderedKeys].sort();
 
   const match =
-    existingNonSystemKeys.length === inputNonSystemKeys.length &&
-    existingNonSystemKeys.every((k, i) => k === inputNonSystemKeys[i]);
+    existingKeys.length === inputKeys.length &&
+    existingKeys.every((k, i) => k === inputKeys[i]);
 
   if (!match) {
     throw new UnprocessableEntityError(
@@ -291,6 +278,8 @@ async function reorderFields(slug: string, orderedKeys: string[]) {
 
 // Display-only updates — always allowed even after submissions exist.
 // Structural mutations (type, key, required toggling true→false) are not permitted here.
+// System fields (_email) can have their sectionKey reassigned for organization,
+// but cannot change label/placeholder/helpText/options/errorMessages/required/type/key.
 async function updateField(
   slug: string,
   fieldKey: string,
@@ -307,14 +296,53 @@ async function updateField(
   if (!field) throw new NotFoundError("Field");
 
   if (field.isSystem) {
-    throw new ForbiddenError("System fields cannot be modified");
+    // System fields (only _email) can only have their sectionKey changed.
+    // All other mutations are blocked to preserve data integrity.
+    if (input.label !== undefined || input.placeholder !== undefined || input.helpText !== undefined) {
+      throw new ForbiddenError("System fields cannot change display properties");
+    }
+    if (input.options !== undefined || input.errorMessages !== undefined) {
+      throw new ForbiddenError("System fields cannot change options or error messages");
+    }
+    // Allow sectionKey assignment (null = unassign, string = assign to section).
+    if (input.sectionKey !== undefined) {
+      if (input.sectionKey !== null) {
+        const sectionExists = form.sections.some((s) => s.key === input.sectionKey);
+        if (!sectionExists) {
+          throw new UnprocessableEntityError("Section not found on this form");
+        }
+        field.sectionKey = input.sectionKey;
+      } else {
+        delete field.sectionKey;
+      }
+    }
+    // Do NOT allow changing order, label, placeholder, helpText, options, errorMessages for system fields.
+    // (Reordering is handled via the reorderFields endpoint which accepts the full key set.)
+    form.markModified("fields");
+
+    const saved = await form.save();
+
+    return { form: saved, warnings: [] };
   }
 
+  // Non-system fields: allow all display updates plus sectionKey assignment.
   if (input.label !== undefined) field.label = input.label;
   if (input.placeholder !== undefined) field.placeholder = input.placeholder;
   if (input.helpText !== undefined) field.helpText = input.helpText;
   if (input.options !== undefined) field.options = input.options;
   if (input.order !== undefined) field.order = input.order;
+  // sectionKey assignment — null unassigns, string assigns to existing section.
+  if (input.sectionKey !== undefined) {
+    if (input.sectionKey !== null) {
+      const sectionExists = form.sections.some((s) => s.key === input.sectionKey);
+      if (!sectionExists) {
+        throw new UnprocessableEntityError("Section not found on this form");
+      }
+      field.sectionKey = input.sectionKey;
+    } else {
+      delete field.sectionKey;
+    }
+  }
   if (input.errorMessages !== undefined) {
     field.errorMessages = {
       ...field.errorMessages,
@@ -420,6 +448,111 @@ async function deleteForm(slug: string) {
 }
 
 // -----------------------------------------------------------------------
+// Section management (organization-only, allowed even with submissions)
+// -----------------------------------------------------------------------
+
+async function addSection(slug: string, title: string, description?: string, orderOverride?: number) {
+  const form = await FormModel.findOne({ slug });
+  if (!form) throw new NotFoundError("Form");
+
+  // Generate a stable unique key from the title (slugified + suffix if needed).
+  const baseKey = slugify(title);
+  if (!baseKey) {
+    throw new UnprocessableEntityError("Title must contain at least one letter or number");
+  }
+
+  let key = baseKey;
+  let suffix = 2;
+  while (form.sections.some((s) => s.key === key)) {
+    key = `${baseKey}-${suffix++}`;
+  }
+
+  const order = orderOverride ?? form.sections.length;
+
+  form.sections.push({
+    key,
+    title,
+    order,
+    ...(description !== undefined && { description }),
+  });
+  form.markModified("sections");
+
+  return form.save();
+}
+
+async function updateSection(slug: string, sectionKey: string, title?: string, description?: string, orderOverride?: number) {
+  const form = await FormModel.findOne({ slug });
+  if (!form) throw new NotFoundError("Form");
+
+  const section = form.sections.find((s) => s.key === sectionKey);
+  if (!section) throw new NotFoundError("Section");
+
+  if (title !== undefined) section.title = title;
+  if (description !== undefined) section.description = description;
+  if (orderOverride !== undefined) section.order = orderOverride;
+
+  form.markModified("sections");
+
+  return form.save();
+}
+
+async function removeSection(slug: string, sectionKey: string) {
+  const form = await FormModel.findOne({ slug });
+  if (!form) throw new NotFoundError("Form");
+
+  const sectionIndex = form.sections.findIndex((s) => s.key === sectionKey);
+  if (sectionIndex === -1) throw new NotFoundError("Section");
+
+  // Unassign any fields that were in this section.
+  for (const field of form.fields) {
+    if (field.sectionKey === sectionKey) {
+      delete field.sectionKey;
+    }
+  }
+  form.markModified("fields");
+
+  // Remove the section.
+  form.sections.splice(sectionIndex, 1);
+
+  // Re-sequence section orders to be contiguous.
+  form.sections.forEach((s, i) => {
+    s.order = i;
+  });
+  form.markModified("sections");
+
+  return form.save();
+}
+
+async function reorderSections(slug: string, orderedKeys: string[]) {
+  const form = await FormModel.findOne({ slug });
+  if (!form) throw new NotFoundError("Form");
+
+  const existingKeys = form.sections.map((s) => s.key).sort();
+  const inputKeys = [...orderedKeys].sort();
+
+  const match =
+    existingKeys.length === inputKeys.length &&
+    existingKeys.every((k, i) => k === inputKeys[i]);
+
+  if (!match) {
+    throw new UnprocessableEntityError(
+      "Reorder payload must contain exactly the current set of section keys — no extras, no omissions",
+    );
+  }
+
+  const sectionMap = new Map(form.sections.map((s) => [s.key, s]));
+
+  form.sections = orderedKeys.map((key, index) => {
+    const section = sectionMap.get(key);
+    if (!section) throw new UnprocessableEntityError(`Unknown section key: "${key}"`);
+    return { ...section, order: index };
+  }) as typeof form.sections;
+
+  form.markModified("sections");
+  return form.save();
+}
+
+// -----------------------------------------------------------------------
 // Exports
 // -----------------------------------------------------------------------
 
@@ -434,4 +567,8 @@ export const FormService = {
   updateMeta: updateFormMeta,
   transitionStatus,
   remove: deleteForm,
+  addSection,
+  updateSection,
+  removeSection,
+  reorderSections,
 } as const;

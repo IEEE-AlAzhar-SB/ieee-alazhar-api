@@ -4,7 +4,19 @@ import type {
   FieldType,
   IFieldDefinition,
   IForm,
+  IFormSection,
 } from "./form.types.js";
+
+// -----------------------------------------------------------------------
+// Section (organization-only, visual headers only)
+// -----------------------------------------------------------------------
+
+export interface PublicFormSectionDTO {
+  key: string;
+  title: string;
+  description?: string;
+  order: number;
+}
 
 // -----------------------------------------------------------------------
 // Public render DTO — everything the frontend needs to render a form.
@@ -21,6 +33,9 @@ export interface PublicFormFieldDTO {
   options: string[];
   // true only for the system _email field — lets the UI style it distinctly.
   isSystem: boolean;
+  // Optional reference to a section. When absent the field renders in
+  // an implicit "ungrouped" block (appears before any sections).
+  sectionKey?: string;
 }
 
 export interface PublicFormDTO {
@@ -31,6 +46,7 @@ export interface PublicFormDTO {
   opensAt?: Date;
   closesAt?: Date;
   fields: PublicFormFieldDTO[];
+  sections: PublicFormSectionDTO[];
   // Computed gates for the frontend. Raw currentSubmissionCount and
   // submissionLimit are never exposed — the server owns the capacity logic.
   submittable: boolean;
@@ -48,7 +64,11 @@ export const toPublicFormDTO = (
     status: FormStatus;
     opensAt?: Date | string;
     closesAt?: Date | string;
-    fields: PublicFormFieldDTO[];
+    fields: (
+      | IFieldDefinition
+      | Omit<IFieldDefinition, "validation" | "errorMessages">
+    )[];
+    sections?: IFormSection[];
     submissionLimit: number | null;
     currentSubmissionCount: number;
   },
@@ -70,13 +90,42 @@ export const toPublicFormDTO = (
   const submittable =
     form.status === "active" && withinTimeWindow && !capacityReached;
 
+  // Map fields with sectionKey and sort by order.
+  const sortedFields: PublicFormFieldDTO[] = [...form.fields]
+    .sort((a, b) => a.order - b.order)
+    .map((field) => ({
+      key: field.key,
+      type: field.type,
+      label: field.label,
+      required: field.required,
+      order: field.order,
+      options: field.options,
+      isSystem: field.isSystem,
+      ...(field.placeholder !== undefined && {
+        placeholder: field.placeholder,
+      }),
+      ...(field.helpText !== undefined && { helpText: field.helpText }),
+      ...(field.sectionKey !== undefined && { sectionKey: field.sectionKey }),
+    }));
+
+  // Map sections sorted by order.
+  const sortedSections = [...(form.sections ?? [])].sort(
+    (a, b) => a.order - b.order,
+  );
+
   return {
     slug: form.slug,
     title: form.title,
     status: form.status,
-    fields: [...form.fields].sort((a, b) => a.order - b.order),
+    fields: sortedFields,
     submittable,
     capacityReached,
+    sections: sortedSections.map((s) => ({
+      key: s.key,
+      title: s.title,
+      order: s.order,
+      ...(s.description !== undefined && { description: s.description }),
+    })),
     ...(form.description !== undefined && { description: form.description }),
     ...(opensAt !== undefined && { opensAt }),
     ...(closesAt !== undefined && { closesAt }),
@@ -99,6 +148,7 @@ export interface AdminFormDTO {
   submissionLimit: number | null;
   currentSubmissionCount: number;
   fields: IFieldDefinition[];
+  sections: IFormSection[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -113,6 +163,7 @@ export const toAdminFormDTO = (
   submissionLimit: form.submissionLimit,
   currentSubmissionCount: form.currentSubmissionCount,
   fields: form.fields,
+  sections: form.sections ?? [],
   createdAt: form.createdAt,
   updatedAt: form.updatedAt,
   ...(form.sanityEventId !== undefined && {
