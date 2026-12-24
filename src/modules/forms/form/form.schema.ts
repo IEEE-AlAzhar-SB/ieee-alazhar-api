@@ -264,6 +264,8 @@ export const updateFieldSchema = z
     options: z.array(z.string().min(1)).optional(),
     errorMessages: fieldErrorMessagesSchema.optional(),
     order: z.number().int().min(0).optional(),
+    // Optional section assignment — null unassigns from any section.
+    sectionKey: z.string().min(1).nullable().optional(),
   })
   .refine(
     (data) =>
@@ -272,7 +274,8 @@ export const updateFieldSchema = z
       data.helpText !== undefined ||
       data.options !== undefined ||
       data.errorMessages !== undefined ||
-      data.order !== undefined,
+      data.order !== undefined ||
+      data.sectionKey !== undefined,
     { message: "At least one field must be provided for update" },
   );
 
@@ -307,7 +310,7 @@ export const fieldKeyParamsSchema = z.object({
 
 /**
  * POST /forms/:slug/fields/reorder — reorder all fields.
- * Must contain exactly the current set of non-system field keys.
+ * Must contain exactly the current set of field keys (including system fields).
  * The service validates completeness; this schema only checks shape.
  */
 export const reorderFieldsSchema = z.object({
@@ -542,6 +545,39 @@ export function buildFormZodSchema(
   return z.object(shape).strict();
 }
 
+/**
+ * Section schemas — organization-only, visual headers only.
+ * These are display metadata; they never affect submission validation
+ * or stored data shape.
+ */
+
+export const createSectionSchema = z.object({
+  title: z.string().min(1, "Section title is required").max(120, "Title cannot exceed 120 characters"),
+  description: z.string().max(500).optional(),
+  order: z.number().int().min(0).optional(),
+});
+
+export const updateSectionSchema = z.object({
+  title: z.string().min(1, "Section title cannot be empty").max(120).optional(),
+  description: z.string().max(500).optional(),
+  order: z.number().int().min(0).optional(),
+}).refine(
+  (data) =>
+    data.title !== undefined ||
+    data.description !== undefined ||
+    data.order !== undefined,
+  { message: "At least one field must be provided for update" },
+);
+
+export const sectionKeyParamsSchema = z.object({
+  slug: z.string().min(1, "Slug is required"),
+  sectionKey: z.string().min(1, "Section key is required"),
+});
+
+export const reorderSectionsSchema = z.object({
+  orderedKeys: z.array(z.string().min(1, "Section key cannot be empty")),
+});
+
 // -----------------------------------------------------------------------
 // Inferred types — import these in service and router layers
 // -----------------------------------------------------------------------
@@ -554,3 +590,8 @@ export type TransitionStatusInput = z.infer<typeof transitionStatusSchema>;
 export type SlugParams = z.infer<typeof slugParamsSchema>;
 export type FieldKeyParams = z.infer<typeof fieldKeyParamsSchema>;
 export type ReorderFieldsInput = z.infer<typeof reorderFieldsSchema>;
+
+export type CreateSectionInput = z.infer<typeof createSectionSchema>;
+export type UpdateSectionInput = z.infer<typeof updateSectionSchema>;
+export type SectionKeyParams = z.infer<typeof sectionKeyParamsSchema>;
+export type ReorderSectionsInput = z.infer<typeof reorderSectionsSchema>;

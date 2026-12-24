@@ -10,12 +10,23 @@ import {
   slugParamsSchema,
   fieldKeyParamsSchema,
   reorderFieldsSchema,
+  createSectionSchema,
+  updateSectionSchema,
+  sectionKeyParamsSchema,
+  reorderSectionsSchema,
 } from "../../forms/form/form.schema.js";
 import { paginationSchema } from "../../../util/zod.config.js";
 
 // -----------------------------------------------------------------------
 // Output schemas — admin field includes validation and errorMessages
 // -----------------------------------------------------------------------
+
+const adminSectionSchema = z.object({
+  key: z.string().openapi({ example: "personal-info" }),
+  title: z.string().openapi({ example: "Personal Information" }),
+  description: z.string().optional(),
+  order: z.number().int().min(0),
+});
 
 const adminFieldSchema = z.object({
   key: z.string().openapi({ example: "university_id" }),
@@ -46,6 +57,7 @@ const adminFieldSchema = z.object({
     })
     .optional(),
   isSystem: z.boolean(),
+  sectionKey: z.string().optional(),
 });
 
 const adminFormSchema = z.object({
@@ -60,6 +72,7 @@ const adminFormSchema = z.object({
   submissionLimit: z.number().int().nullable(),
   currentSubmissionCount: z.number().int().min(0),
   fields: z.array(adminFieldSchema),
+  sections: z.array(adminSectionSchema),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -351,8 +364,125 @@ registry.registerPath({
     403: { description: "Admin access required" },
     404: { description: "Form not found" },
     422: {
-      description: "Email field must stay first or payload has unknown keys",
+      description: "Payload must contain the exact full set of current field keys",
     },
+    500: { description: "Internal server error" },
+  },
+});
+
+// -----------------------------------------------------------------------
+// Admin sections (organization-only, allowed even with submissions)
+// -----------------------------------------------------------------------
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/admin/forms/{slug}/sections",
+  tags: ["Admin · Forms"],
+  summary: "Add a visual section to a form",
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: slugParamsSchema,
+    body: {
+      content: {
+        "application/json": { schema: createSectionSchema },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Section created",
+      content: {
+        "application/json": {
+          schema: z.object({ data: adminFormSchema }),
+        },
+      },
+    },
+    400: { description: "Bad request due to invalid payload" },
+    401: { description: "Unauthorized" },
+    403: { description: "Admin access required" },
+    404: { description: "Form not found" },
+    422: { description: "Title must contain at least one letter or number" },
+    500: { description: "Internal server error" },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/v1/admin/forms/{slug}/sections/reorder",
+  tags: ["Admin · Forms"],
+  summary: "Reorder all sections",
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: slugParamsSchema,
+    body: {
+      content: {
+        "application/json": { schema: reorderSectionsSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Sections reordered",
+      content: {
+        "application/json": {
+          schema: z.object({ data: adminFormSchema }),
+        },
+      },
+    },
+    400: { description: "Bad request due to invalid payload" },
+    401: { description: "Unauthorized" },
+    403: { description: "Admin access required" },
+    404: { description: "Form not found" },
+    422: { description: "Payload must contain the exact full set of section keys" },
+    500: { description: "Internal server error" },
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/v1/admin/forms/{slug}/sections/{sectionKey}",
+  tags: ["Admin · Forms"],
+  summary: "Update a section's title, description, or order",
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: sectionKeyParamsSchema,
+    body: {
+      content: {
+        "application/json": { schema: updateSectionSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Section updated",
+      content: {
+        "application/json": {
+          schema: z.object({ data: adminFormSchema }),
+        },
+      },
+    },
+    400: { description: "Bad request due to invalid payload" },
+    401: { description: "Unauthorized" },
+    403: { description: "Admin access required" },
+    404: { description: "Form or section not found" },
+    500: { description: "Internal server error" },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/v1/admin/forms/{slug}/sections/{sectionKey}",
+  tags: ["Admin · Forms"],
+  summary: "Remove a section (unassigns its fields without deleting them)",
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: sectionKeyParamsSchema,
+  },
+  responses: {
+    204: { description: "Section removed" },
+    401: { description: "Unauthorized" },
+    403: { description: "Admin access required" },
+    404: { description: "Form or section not found" },
     500: { description: "Internal server error" },
   },
 });

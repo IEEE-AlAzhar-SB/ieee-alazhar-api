@@ -4,6 +4,7 @@ import {
   FIELD_TYPES,
   type IForm,
   type IFieldDefinition,
+  type IFormSection,
   type IFieldValidation,
   type IFieldErrorMessages,
 } from "../form/form.types.js";
@@ -42,6 +43,16 @@ const fieldErrorMessagesSchema = new Schema<IFieldErrorMessages>(
   { _id: false },
 );
 
+const sectionSchema = new Schema<IFormSection>(
+  {
+    key: { type: String, required: true },
+    title: { type: String, required: true, trim: true },
+    description: { type: String, trim: true },
+    order: { type: Number, required: true },
+  },
+  { _id: false },
+);
+
 const fieldDefinitionSchema = new Schema<IFieldDefinition>(
   {
     key: { type: String, required: true },
@@ -57,6 +68,9 @@ const fieldDefinitionSchema = new Schema<IFieldDefinition>(
     validation: { type: fieldValidationSchema, default: () => ({}) },
     errorMessages: { type: fieldErrorMessagesSchema, default: () => ({}) },
     isSystem: { type: Boolean, required: true, default: false },
+    // Optional reference to a section this field belongs to.
+    // When absent/undefined the field is "ungrouped" (renders in an implicit top block).
+    sectionKey: { type: String, trim: true },
   },
   { _id: false },
 );
@@ -94,6 +108,8 @@ const formSchema = new Schema<FormDocument>(
     // Only ever touched via findOneAndUpdate with $inc in the service.
     // Do not read-modify-write this field.
     currentSubmissionCount: { type: Number, required: true, default: 0 },
+    // Organization-only visual headers. Default [] for backward compatibility.
+    sections: { type: [sectionSchema], required: true, default: [] },
     // The _email field is always index 0 and has isSystem: true.
     // The service injects it on form creation — the admin never adds it manually.
     fields: { type: [fieldDefinitionSchema], required: true, default: [] },
