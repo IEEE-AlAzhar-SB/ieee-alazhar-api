@@ -20,12 +20,12 @@ type RawCommittee = Omit<Committee, "year"> & {
   year?: number | null;
 };
 
+const normalizeYear = (year: unknown): number =>
+  typeof year === "number" && Number.isFinite(year) ? year : LEGACY_COMMITTEE_YEAR;
+
 const normalizeCommittee = (committee: RawCommittee): Committee => ({
   ...committee,
-  year:
-    typeof committee.year === "number" && Number.isFinite(committee.year)
-      ? committee.year
-      : LEGACY_COMMITTEE_YEAR,
+  year: normalizeYear(committee.year),
 });
 
 const fetchCommittees = async (): Promise<Committee[]> => {
@@ -91,19 +91,11 @@ const committeesService = {
   },
 
   getCommitteeYears: async (): Promise<number[]> => {
-    const query = `*[_type == "committee"] { year }`;
+    const result = await sanityClient.fetch<{ year?: unknown }[]>(
+      `*[_type == "committee"] { year }`,
+    );
 
-    const result: { year?: number | null }[] = await sanityClient.fetch(query);
-
-    const years = new Set<number>();
-    for (const row of result) {
-      years.add(
-        typeof row.year === "number" && Number.isFinite(row.year)
-          ? row.year
-          : LEGACY_COMMITTEE_YEAR,
-      );
-    }
-
+    const years = new Set(result.map((row) => normalizeYear(row.year)));
     return [...years].sort((a, b) => b - a);
   },
 };
@@ -123,12 +115,12 @@ const groupTechnicalCommittee = (
     TechnicalTrackGroup,
     readonly string[],
   ][]) {
-    if ((tracks as readonly string[]).includes(normalizedName)) {
+    if (tracks.includes(normalizedName)) {
       groups[groupName].push(committee);
       return;
     }
   }
-  // No match — committee is waiting for admin data, silently skipped
+  // No match - committee is waiting for admin data, silently skipped
 };
 
 export default committeesService;
