@@ -16,6 +16,7 @@ const committeeSchema = z
     description: z.string().openapi({
       example: "Responsible for building back end systems.",
     }),
+    year: z.number().int().openapi({ example: 2026 }),
     logo: committeeImageSchema,
   })
   .openapi("Committee");
@@ -34,3 +35,35 @@ export const groupedCommitteesSchema = z
     operation: z.array(committeeSchema),
   })
   .openapi("GroupedCommittees");
+
+const committeeYearQuerySchema = z
+  .string()
+  .regex(/^\d{4}$/, "Year must be a 4-digit year")
+  .transform(Number)
+  .pipe(
+    z
+      .number()
+      .int()
+      .min(2000, "Year must be >= 2000")
+      .max(2100, "Year must be <= 2100"),
+  )
+  .openapi({
+    example: 2026,
+    description:
+      "Filter committees by year (2000-2100). Defaults to the latest available year when omitted.",
+  });
+
+/**
+ * Validates the optional `?year=` query parameter for GET /committees.
+ */
+export const getCommitteesQuerySchema = z.object({
+  year: committeeYearQuerySchema.optional(),
+});
+
+export type GetCommitteesQuery = z.infer<typeof getCommitteesQuerySchema>;
+
+export const committeeYearsSchema = z
+  .array(z.number().int())
+  .openapi("CommitteeYears", {
+    description: "Distinct committee years sorted descending (newest first).",
+  });

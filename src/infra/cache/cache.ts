@@ -30,11 +30,14 @@ export const CACHE_KEYS = {
   boardYears: () => `boards:years:*`,
 
   // GET /committees
-  committeesList: () => `committees:list`,
+  committeesList: (year?: number) =>
+    `committees:list:${year ?? "latest"}`,
+  committeesYears: () => `committees:years`,
   committeesPattern: () => `committees:*`,
 
   // GET /events
-  eventsList: () => `events:list`,
+  eventsList: (year?: string) => `events:list:${year ?? "all"}`,
+  eventsYears: () => `events:years`,
   eventsPattern: () => `events:*`,
 
   // GET /events/:id
