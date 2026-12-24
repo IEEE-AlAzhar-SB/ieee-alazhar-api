@@ -10,24 +10,62 @@ import type {
   TechnicalGroupedCommittees,
 } from "./committees.types.js";
 
+// Legacy committees created before the `year` field existed have no year in
+// Sanity yet. During the migration window they are treated as belonging to the
+// 2026 committee cycle so they stay visible and filterable consistently across
+// listing, output, and the years endpoint.
+const LEGACY_COMMITTEE_YEAR = 2026;
+
+type RawCommittee = Omit<Committee, "year"> & {
+  year?: number | null;
+};
+
+const normalizeCommittee = (committee: RawCommittee): Committee => ({
+  ...committee,
+  year:
+    typeof committee.year === "number" && Number.isFinite(committee.year)
+      ? committee.year
+      : LEGACY_COMMITTEE_YEAR,
+});
+
+const fetchCommittees = async (): Promise<Committee[]> => {
+  const query = `*[_type == "committee"] {
+    _id, name, type, description, year, logo { asset -> { url } }
+  }`;
+
+  const result: RawCommittee[] = await sanityClient.fetch(query);
+  return result.map(normalizeCommittee);
+};
+
+const emptyGroupedCommittees = (): GroupedCommittees => ({
+  technical: {
+    "cs-fundamentals": [],
+    "software-development": [],
+    "systems-and-data": [],
+    engineering: [],
+  },
+  branding: [],
+  operation: [],
+});
+
 const committeesService = {
-  getCommittees: async (): Promise<GroupedCommittees> => {
-    const query = `*[_type == "committee"] {
-      _id, name, type, description, logo { asset -> { url } }
-    }`;
+  getCommittees: async (year?: number): Promise<GroupedCommittees> => {
+    const allCommittees = await fetchCommittees();
 
-    const result: Committee[] = await sanityClient.fetch(query);
+    const availableYears = [
+      ...new Set(allCommittees.map((committee) => committee.year)),
+    ];
+    const targetYear =
+      year ??
+      (availableYears.length > 0 ? Math.max(...availableYears) : undefined);
 
-    const initial: GroupedCommittees = {
-      technical: {
-        "cs-fundamentals": [],
-        "software-development": [],
-        "systems-and-data": [],
-        engineering: [],
-      },
-      branding: [],
-      operation: [],
-    };
+    const initial = emptyGroupedCommittees();
+
+    if (targetYear === undefined) return initial;
+
+    const result = allCommittees.filter(
+      (committee) => committee.year === targetYear,
+    );
 
     const grouped = result.reduce((acc, committee) => {
       const type = committee.type as CommitteeMemberType;
@@ -50,6 +88,23 @@ const committeesService = {
     }
 
     return grouped;
+  },
+
+  getCommitteeYears: async (): Promise<number[]> => {
+    const query = `*[_type == "committee"] { year }`;
+
+    const result: { year?: number | null }[] = await sanityClient.fetch(query);
+
+    const years = new Set<number>();
+    for (const row of result) {
+      years.add(
+        typeof row.year === "number" && Number.isFinite(row.year)
+          ? row.year
+          : LEGACY_COMMITTEE_YEAR,
+      );
+    }
+
+    return [...years].sort((a, b) => b - a);
   },
 };
 

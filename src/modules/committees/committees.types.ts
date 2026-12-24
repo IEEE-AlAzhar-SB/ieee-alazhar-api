@@ -9,6 +9,7 @@ export interface Committee {
   name: string;
   type: string;
   description: string;
+  year: number;
   logo: SanityImage;
 }
 

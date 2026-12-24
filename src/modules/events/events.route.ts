@@ -2,8 +2,16 @@ import { Router, type Request, type Response } from "express";
 
 import asyncHandler from "../../util/async.handler.js";
 import { validate } from "../../middlewares/validate.js";
+import { generalRateLimitMiddleware } from "../../middlewares/rateLimiting.middleware.js";
 import { getCachedData, CACHE_KEYS, TTL } from "../../infra/cache/cache.js";
-import { eventIdSchema, eventSlugSchema, type EventId, type EventSlug } from "./events.schema.js";
+import {
+  eventIdSchema,
+  eventSlugSchema,
+  getEventsQuerySchema,
+  type EventId,
+  type EventSlug,
+  type GetEventsQuery,
+} from "./events.schema.js";
 import type { TypedRequest } from "../../types/TypedRequest.js";
 import eventsService from "./events.service.js";
 import { httpCache } from "../../middlewares/http.caching.js";
@@ -12,11 +20,33 @@ const router = Router();
 
 router.get(
   "/",
+  validate(getEventsQuerySchema, "query"),
   httpCache({ strategy: "public" }),
+  generalRateLimitMiddleware,
+  asyncHandler(
+    async (req: TypedRequest<unknown, unknown, GetEventsQuery>, res: Response) => {
+      const { year } = req.validatedQuery!;
+      const cacheYear = year === undefined ? undefined : String(year);
+
+      const result = await getCachedData(
+        CACHE_KEYS.eventsList(cacheYear),
+        () => eventsService.getEvents(year),
+        TTL.EVENTS_LIST,
+      );
+
+      return res.json({ data: result });
+    },
+  ),
+);
+
+router.get(
+  "/years",
+  httpCache({ strategy: "public" }),
+  generalRateLimitMiddleware,
   asyncHandler(async (_: Request, res: Response) => {
     const result = await getCachedData(
-      CACHE_KEYS.eventsList(),
-      () => eventsService.getEvents(),
+      CACHE_KEYS.eventsYears(),
+      () => eventsService.getEventYears(),
       TTL.EVENTS_LIST,
     );
 

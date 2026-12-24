@@ -31,7 +31,11 @@ export interface SanityEventSummary {
 	subtitle?: string;
 	registrationLink?: string;
 	formSlug?: string;
-	orderNum?: number;
+	/**
+	 * Derived from `startDate` (UTC year), or "unknown" when the date is missing
+	 * or unparseable.
+	 */
+	year: number | "unknown";
 	coverImage?: SanityImage;
 }
 

@@ -25,6 +25,14 @@ const venueDetailsSchema = z
   })
   .openapi("VenueDetails");
 
+export const eventYearSchema = z
+  .union([z.number().int(), z.literal("unknown")])
+  .openapi({
+    description:
+      'Year derived from the event start date (UTC), or "unknown" when missing/unparseable.',
+    example: 2026,
+  });
+
 export const sanityEventSummarySchema = z
   .object({
     _id: z.uuid().openapi({ example: "189bc292-e41b-42a0-91b5-bfaa33a34af2" }),
@@ -54,7 +62,7 @@ export const sanityEventSummarySchema = z
       .string()
       .optional()
       .openapi({ example: "ieee-spring-2026" }),
-    orderNum: z.number().optional().openapi({ example: 1 }),
+    year: eventYearSchema,
     coverImage: sanityImageSchema.optional(),
   })
   .openapi("SanityEventSummary");
@@ -90,3 +98,55 @@ export const eventSlugSchema = z.object({
 });
 
 export type EventSlug = z.infer<typeof eventSlugSchema>;
+
+/**
+ * Query filter for GET /events: all events, the latest year only, unknown-year
+ * events only, or a specific 4-digit year.
+ */
+export type EventYearFilter = "all" | "latest" | "unknown" | number;
+
+const eventYearQuerySchema = z
+  .string()
+  .refine(
+    (value) =>
+      value === "all" ||
+      value === "latest" ||
+      value === "unknown" ||
+      /^\d{4}$/.test(value),
+    {
+      message:
+        'year must be "all", "latest", "unknown", or a 4-digit year (e.g. 2026)',
+    },
+  )
+  .transform((value): EventYearFilter => {
+    if (value === "all" || value === "latest" || value === "unknown") {
+      return value;
+    }
+    return Number(value);
+  })
+  .openapi({
+    description:
+      'Filter events by year. Accepts "all" (default), "latest" (highest year with events), "unknown" (events without a valid start date), or a 4-digit year (e.g. "2026").',
+    example: "2026",
+  });
+
+/**
+ * Validates the optional `?year=` query parameter for GET /events.
+ */
+export const getEventsQuerySchema = z.object({
+  year: eventYearQuerySchema.optional(),
+});
+
+export type GetEventsQuery = z.infer<typeof getEventsQuerySchema>;
+
+export const eventYearsSchema = z
+  .object({
+    years: z
+      .array(z.number().int())
+      .openapi({ example: [2026, 2025] }),
+    hasUnknown: z.boolean().openapi({ example: false }),
+  })
+  .openapi("EventYears", {
+    description:
+      "Distinct event years sorted descending, plus whether any event has a missing/unparseable start date.",
+  });
