@@ -244,9 +244,9 @@ All admin endpoints: `401` if not logged in, `403` if the session is not an admi
   - `select`/`radio`/`checkbox` **must** include non-empty `options`; other types must not.
   - `minLength`/`maxLength`/`pattern` only for text types; `min`/`max` only for `number`.
   - Returns `409` if the form already has submissions.
-- **Update field** (`PATCH /admin/forms/:slug/fields/:fieldKey`): only display props — `label`, `placeholder`, `helpText`, `options`, `order`, `errorMessages`. **Never `type`, `required`, or `key`** (rejected/rejected silently — structural changes are blocked).
+- **Update field** (`PATCH /admin/forms/:slug/fields/:fieldKey`): display, validation, and organization props — `label`, `placeholder`, `helpText`, `options`, `order`, `validation`, `errorMessages`, `sectionKey` (`null` unassigns). `validation` and `errorMessages` replace the existing maps (send `{}` to clear) and affect future submissions only. **Never `type`, `required`, or `key`** (structural changes are blocked). System fields accept only `sectionKey`.
 - **Delete field** (`DELETE /admin/forms/:slug/fields/:fieldKey`): returns `409` if the form has submissions; system `_email` cannot be removed (`403`).
-- **Reorder** (`POST /api/v1/admin/forms/:slug/fields/reorder`): body `{ "orderedKeys": ["_email", "full_name", "university_id"] }` — must contain **exactly the current field keys** (no extras/omissions) and `_email` must be first.
+- **Reorder** (`POST /api/v1/admin/forms/:slug/fields/reorder`): body `{ "orderedKeys": ["_email", "full_name", "university_id"] }` — must contain **exactly the current field keys** (no extras/omissions); `_email` can be in any order.
 
 ### Submissions (admin)
 

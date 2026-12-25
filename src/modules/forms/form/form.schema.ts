@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { IFieldDefinition } from "./form.types.js";
+import type { FieldType, IFieldDefinition } from "./form.types.js";
 import { FIELD_TYPES } from "./form.types.js";
 import { BOARD_TYPES } from "../../board/board.types.js";
 
@@ -16,7 +16,18 @@ const fieldValidationSchema = z.object({
   maxLength: z.number().int().min(1).optional(),
   min: z.number().optional(),
   max: z.number().optional(),
-  pattern: z.string().min(1, "Pattern cannot be empty if provided").optional(),
+  pattern: z
+    .string()
+    .min(1, "Pattern cannot be empty if provided")
+    .refine((pattern) => {
+      try {
+        new RegExp(pattern);
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Pattern is not a valid regular expression")
+    .optional(),
 });
 
 const fieldErrorMessagesSchema = z.object({
@@ -38,6 +49,78 @@ const CHOICE_TYPES = new Set(["select", "radio", "checkbox", "committeeSelector"
 
 /** Field types that support minLength / maxLength / pattern. */
 const STRING_TYPES = new Set(["text", "textarea", "tel", "email"]);
+
+export interface FieldValidationIssue {
+  message: string;
+  path: string[];
+}
+
+/**
+ * Type-specific validation constraints shared by addField and updateField.
+ * Returns issues (rather than throwing) so Zod can attach them to the right path
+ * on add, and the service can surface them as a 400 on update.
+ */
+export function getFieldValidationIssues(
+  type: FieldType,
+  v: z.infer<typeof fieldValidationSchema>,
+): FieldValidationIssue[] {
+  const issues: FieldValidationIssue[] = [];
+  const isString = STRING_TYPES.has(type);
+  const isNumber = type === "number";
+  const isImage = type === "image";
+
+  // minLength/maxLength only apply to string types
+  if (!isString && (v.minLength !== undefined || v.maxLength !== undefined)) {
+    issues.push({
+      message: isImage
+        ? "minLength and maxLength do not apply to image fields"
+        : "minLength and maxLength only apply to text-based field types",
+      path: ["validation"],
+    });
+  }
+
+  // min/max only apply to number fields
+  if (!isNumber && (v.min !== undefined || v.max !== undefined)) {
+    issues.push({
+      message: isImage
+        ? "min and max do not apply to image fields"
+        : "min and max only apply to number fields",
+      path: ["validation"],
+    });
+  }
+
+  // pattern only applies to string types
+  if (!isString && v.pattern !== undefined) {
+    issues.push({
+      message: isImage
+        ? "pattern does not apply to image fields"
+        : "pattern only applies to text-based field types",
+      path: ["validation", "pattern"],
+    });
+  }
+
+  // Cross-constraint: minLength ≤ maxLength
+  if (
+    v.minLength !== undefined &&
+    v.maxLength !== undefined &&
+    v.minLength > v.maxLength
+  ) {
+    issues.push({
+      message: "minLength cannot exceed maxLength",
+      path: ["validation", "minLength"],
+    });
+  }
+
+  // Cross-constraint: min ≤ max
+  if (v.min !== undefined && v.max !== undefined && v.min > v.max) {
+    issues.push({
+      message: "min cannot exceed max",
+      path: ["validation", "min"],
+    });
+  }
+
+  return issues;
+}
 
 // -----------------------------------------------------------------------
 // Static admin schemas
@@ -157,9 +240,6 @@ export const addFieldSchema = z
   })
   .superRefine((data, ctx) => {
     const isChoice = CHOICE_TYPES.has(data.type);
-    const isString = STRING_TYPES.has(data.type);
-    const isNumber = data.type === "number";
-    const isImage = data.type === "image";
     const opts = data.options;
     const v = data.validation;
 
@@ -182,68 +262,18 @@ export const addFieldSchema = z
     }
 
     if (v) {
-      // minLength/maxLength only apply to string types
-      if (
-        !isString &&
-        (v.minLength !== undefined || v.maxLength !== undefined)
-      ) {
+      for (const issue of getFieldValidationIssues(data.type, v)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: isImage
-            ? "minLength and maxLength do not apply to image fields"
-            : "minLength and maxLength only apply to text-based field types",
-          path: ["validation"],
-        });
-      }
-
-      // min/max only apply to number fields
-      if (!isNumber && (v.min !== undefined || v.max !== undefined)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: isImage
-            ? "min and max do not apply to image fields"
-            : "min and max only apply to number fields",
-          path: ["validation"],
-        });
-      }
-
-      // pattern only applies to string types
-      if (!isString && v.pattern !== undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: isImage
-            ? "pattern does not apply to image fields"
-            : "pattern only applies to text-based field types",
-          path: ["validation", "pattern"],
-        });
-      }
-
-      // Cross-constraint: minLength ≤ maxLength
-      if (
-        v.minLength !== undefined &&
-        v.maxLength !== undefined &&
-        v.minLength > v.maxLength
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "minLength cannot exceed maxLength",
-          path: ["validation", "minLength"],
-        });
-      }
-
-      // Cross-constraint: min ≤ max
-      if (v.min !== undefined && v.max !== undefined && v.min > v.max) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "min cannot exceed max",
-          path: ["validation", "min"],
+          message: issue.message,
+          path: issue.path,
         });
       }
     }
   });
 
 /**
- * PATCH /forms/:slug/fields/:fieldKey — update a field's display properties.
+ * PATCH /forms/:slug/fields/:fieldKey — update a field's display and validation properties.
  *
  * Intentionally excluded:
  * - `type`:     structural — changing type on a live form corrupts stored data shapes
@@ -252,6 +282,9 @@ export const addFieldSchema = z
  * - `isSystem`: internal flag, never admin-writable
  *
  * `order` is included — reordering affects render only, not stored data.
+ * `validation` and `errorMessages` replace the existing maps (send `{}` to clear),
+ * and affect future submissions only. Type-specific validation constraints are
+ * enforced by the service against the field's current type.
  *
  * options changes after submissions exist emit a service-layer warning, not
  * a validation error. Schema enforces shape; service enforces lifecycle.
@@ -262,6 +295,7 @@ export const updateFieldSchema = z
     placeholder: z.string().max(200).optional(),
     helpText: z.string().max(500).optional(),
     options: z.array(z.string().min(1)).optional(),
+    validation: fieldValidationSchema.optional(),
     errorMessages: fieldErrorMessagesSchema.optional(),
     order: z.number().int().min(0).optional(),
     // Optional section assignment — null unassigns from any section.
@@ -273,6 +307,7 @@ export const updateFieldSchema = z
       data.placeholder !== undefined ||
       data.helpText !== undefined ||
       data.options !== undefined ||
+      data.validation !== undefined ||
       data.errorMessages !== undefined ||
       data.order !== undefined ||
       data.sectionKey !== undefined,

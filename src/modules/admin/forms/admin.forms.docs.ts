@@ -280,7 +280,7 @@ registry.registerPath({
   method: "patch",
   path: "/api/v1/admin/forms/{slug}/fields/{fieldKey}",
   tags: ["Admin · Forms"],
-  summary: "Update a field's display properties",
+  summary: "Update a field's display, validation, and section properties",
   security: [{ cookieAuth: [] }],
   request: {
     params: fieldKeyParamsSchema,
