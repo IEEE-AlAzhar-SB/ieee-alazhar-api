@@ -1,5 +1,6 @@
 import type { Types } from "mongoose";
 import { FormModel } from "./form.model.js";
+import { SubmissionModel } from "../submission/submission.model.js";
 import {
   SYSTEM_EMAIL_KEY,
   type IFieldDefinition,
@@ -438,13 +439,28 @@ async function deleteForm(slug: string) {
 
   // Deleting a form with submissions would orphan the submission documents.
   // The admin closes the form instead — data is retained.
-  if (form.hasSubmissions) {
+  // Check both the denormalized counter and the submissions collection to
+  // defend against counter drift (legacy/manual data or a failed rollback).
+  const hasSubmissions =
+    form.hasSubmissions || (await SubmissionModel.exists({ formSlug: slug }));
+  if (hasSubmissions) {
     throw new ConflictError(
       "Cannot delete a form that has received submissions. Close it instead — the data will be preserved.",
     );
   }
 
-  await form.deleteOne();
+  // Atomic guard: only delete when the counter is still zero to avoid racing a
+  // concurrent submission that incremented capacity between the checks above.
+  const deleted = await FormModel.findOneAndDelete({
+    _id: form._id,
+    currentSubmissionCount: 0,
+  });
+
+  if (!deleted) {
+    throw new ConflictError(
+      "Cannot delete a form that has received submissions. Close it instead — the data will be preserved.",
+    );
+  }
 }
 
 // -----------------------------------------------------------------------
