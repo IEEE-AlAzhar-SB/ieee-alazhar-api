@@ -34,6 +34,7 @@ import {
   type SectionKeyParams,
   type ReorderSectionsInput,
 } from "../../forms/form/form.schema.js";
+import { SYSTEM_EMAIL_KEY } from "../../forms/form/form.types.js";
 import appEmitter, {
   CACHE_EVENTS,
 } from "../../../infra/cache/cache.events.js";
@@ -132,6 +133,22 @@ router.patch(
       );
       appEmitter.emitEvent(CACHE_EVENTS.FORM_UPDATED, { slug });
       res.json({ data: toAdminFormDTO(form) });
+    },
+  ),
+);
+
+// GET /api/v1/admin/forms/:slug/uniqueness — get form uniqueness config
+router.get(
+  "/:slug/uniqueness",
+  validate(slugParamsSchema, "params"),
+  generalRateLimitMiddleware,
+  asyncHandler(
+    async (req: TypedRequest<unknown, SlugParams>, res: Response) => {
+      const { slug } = req.validatedParams!;
+      const form = await FormService.getBySlug(slug, {
+        includePrivateData: true,
+      });
+      res.json({ data: { uniqueness: form.uniqueness } });
     },
   ),
 );

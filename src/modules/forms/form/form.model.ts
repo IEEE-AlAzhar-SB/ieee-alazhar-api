@@ -8,6 +8,7 @@ import {
   type IFormSection,
   type IFieldValidation,
   type IFieldErrorMessages,
+  SYSTEM_EMAIL_KEY,
 } from "../form/form.types.js";
 
 export interface IFormVirtuals {
@@ -125,6 +126,14 @@ const formSchema = new Schema<FormDocument>(
     // The _email field is always index 0 and has isSystem: true.
     // The service injects it on form creation — the admin never adds it manually.
     fields: { type: [fieldDefinitionSchema], required: true, default: [] },
+    // Per-form composite uniqueness configuration.
+    // If absent, the form uses the default identity = ["_email"] only.
+    uniqueness: {
+      type: {
+        identityFields: { type: [String] },
+      },
+      default: () => ({ identityFields: [SYSTEM_EMAIL_KEY] }),
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
   },
   {

@@ -1,6 +1,6 @@
 import z from "../../../util/zod.config.js";
 import { registry } from "../../../util/registry.js";
-import { FIELD_TYPES, FORM_STATUSES } from "../../forms/form/form.types.js";
+import { FIELD_TYPES, FORM_STATUSES, SYSTEM_EMAIL_KEY } from "../../forms/form/form.types.js";
 import {
   createFormSchema,
   updateFormMetaSchema,
@@ -188,6 +188,44 @@ registry.registerPath({
       },
     },
     400: { description: "Bad request due to invalid payload" },
+    401: { description: "Unauthorized" },
+    403: { description: "Admin access required" },
+    404: { description: "Form not found" },
+    500: { description: "Internal server error" },
+  },
+});
+
+// -----------------------------------------------------------------------
+// Uniqueness configuration
+// -----------------------------------------------------------------------
+
+registry.registerPath({
+  method: "get",
+  path: "/api/v1/admin/forms/{slug}/uniqueness",
+  tags: ["Admin · Forms"],
+  summary: "Get form uniqueness configuration",
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: slugParamsSchema,
+  },
+  responses: {
+    200: {
+      description: "Form uniqueness configuration",
+      content: {
+        "application/json": {
+          schema: z.object({
+            data: z.object({
+              uniqueness: z.object({
+                identityFields: z.array(z.string().min(1)).refine(
+                  (fields) => fields.includes(SYSTEM_EMAIL_KEY),
+                  { message: "identityFields must contain '_email'" }
+                ),
+              }),
+            }),
+          }),
+        },
+      },
+    },
     401: { description: "Unauthorized" },
     403: { description: "Admin access required" },
     404: { description: "Form not found" },

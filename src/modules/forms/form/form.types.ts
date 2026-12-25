@@ -114,4 +114,12 @@ export interface IForm {
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
+  // -----------------------------------------------------------------------
+  // Per-form composite uniqueness configuration
+  // -----------------------------------------------------------------------
+  uniqueness?: {
+    // Must always contain "_email". Additional keys are form field keys
+    // that participate in the composite identity (e.g. childName, track).
+    identityFields: string[];
+  };
 }

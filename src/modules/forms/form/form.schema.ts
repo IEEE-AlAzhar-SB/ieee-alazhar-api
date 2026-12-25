@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { FieldType, IFieldDefinition } from "./form.types.js";
 import { FIELD_TYPES } from "./form.types.js";
 import { BOARD_TYPES } from "../../board/board.types.js";
+import { SYSTEM_EMAIL_KEY } from "./form.types.js";
 
 
 // -----------------------------------------------------------------------
@@ -621,6 +622,26 @@ export const sectionKeyParamsSchema = z.object({
   slug: z.string().min(1, "Slug is required"),
   sectionKey: z.string().min(1, "Section key is required"),
 });
+
+// -----------------------------------------------------------------------
+// Uniqueness configuration schema
+// -----------------------------------------------------------------------
+
+/**
+ * Must always contain `"_email"`. Additional keys reference existing
+ * field keys on the form (validated at admin-set time and at submission
+ * time via cross-field validation).
+ */
+export const uniquenessSchema = z.object({
+  identityFields: z.array(z.string().min(1, "Identity field key cannot be empty")).refine(
+    (identityFields) => identityFields.includes(SYSTEM_EMAIL_KEY),
+    { message: "identityFields must contain '_email'" }
+  ),
+});
+
+// -----------------------------------------------------------------------
+// Section reorder schema
+// -----------------------------------------------------------------------
 
 export const reorderSectionsSchema = z.object({
   orderedKeys: z.array(z.string().min(1, "Section key cannot be empty")),
