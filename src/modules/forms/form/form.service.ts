@@ -9,17 +9,19 @@ import {
   type IForm,
   type FormStatus,
 } from "./form.types.js";
-import type {
-  CreateFormInput,
-  AddFieldInput,
-  UpdateFieldInput,
-  UpdateFormMetaInput,
+import {
+  getFieldValidationIssues,
+  type CreateFormInput,
+  type AddFieldInput,
+  type UpdateFieldInput,
+  type UpdateFormMetaInput,
 } from "./form.schema.js";
 import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
   UnprocessableEntityError,
+  ValidationError,
 } from "../../../errors/app.error.js";
 
 // -----------------------------------------------------------------------
@@ -302,8 +304,14 @@ async function updateField(
     if (input.label !== undefined || input.placeholder !== undefined || input.helpText !== undefined) {
       throw new ForbiddenError("System fields cannot change display properties");
     }
-    if (input.options !== undefined || input.errorMessages !== undefined) {
-      throw new ForbiddenError("System fields cannot change options or error messages");
+    if (
+      input.options !== undefined ||
+      input.validation !== undefined ||
+      input.errorMessages !== undefined
+    ) {
+      throw new ForbiddenError(
+        "System fields cannot change options, validation, or error messages",
+      );
     }
     // Allow sectionKey assignment (null = unassign, string = assign to section).
     if (input.sectionKey !== undefined) {
@@ -344,12 +352,18 @@ async function updateField(
       delete field.sectionKey;
     }
   }
+  if (input.validation !== undefined) {
+    const nextValidation = input.validation as IFieldValidation;
+    const issues = getFieldValidationIssues(field.type, nextValidation);
+    if (issues.length > 0) {
+      throw new ValidationError(issues.map((i) => i.message).join("; "));
+    }
+    // Replace (not merge) so clearing a rule removes it.
+    field.validation = nextValidation;
+  }
   if (input.errorMessages !== undefined) {
-    field.errorMessages = {
-      ...field.errorMessages,
-      ...input.errorMessages,
-      // Normalize — same exactOptionalPropertyTypes rationale as addField.
-    } as IFieldErrorMessages;
+    // Replace (not merge) so clearing a message removes it.
+    field.errorMessages = input.errorMessages as IFieldErrorMessages;
   }
 
   // Mongoose can't detect mutations on subdocument array elements.
@@ -357,14 +371,19 @@ async function updateField(
 
   const saved = await form.save();
 
-  // Warn (don't block) if options were changed after submissions exist.
-  // The DTO layer surfaces this warning to the admin.
-  const warnings: string[] =
-    input.options !== undefined && form.hasSubmissions
-      ? [
-          "Removing options from a field that has existing submissions may make past answers unrepresentable in the export view",
-        ]
-      : [];
+  // Warn (don't block) if options/validation were changed after submissions exist.
+  // The DTO layer surfaces these warnings to the admin.
+  const warnings: string[] = [];
+  if (input.options !== undefined && form.hasSubmissions) {
+    warnings.push(
+      "Removing options from a field that has existing submissions may make past answers unrepresentable in the export view",
+    );
+  }
+  if (input.validation !== undefined && form.hasSubmissions) {
+    warnings.push(
+      "Changing validation rules affects future submissions only; existing submissions are preserved",
+    );
+  }
 
   return { form: saved, warnings };
 }
