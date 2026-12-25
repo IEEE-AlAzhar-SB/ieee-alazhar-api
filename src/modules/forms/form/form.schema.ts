@@ -39,6 +39,16 @@ const fieldErrorMessagesSchema = z.object({
   max: z.string().max(200).optional(),
 });
 
+// A single labeled option group ({ title, options }).
+const fieldOptionGroupSchema = z.object({
+  title: z.string().min(1).max(120),
+  options: z.array(z.string().min(1)).min(1),
+});
+
+// Optional list of option groups. Semantic rules (select-only,
+// group options ⊆ field options, unique titles) are enforced by the service.
+export const optionGroupsSchema = z.array(fieldOptionGroupSchema).optional();
+
 // -----------------------------------------------------------------------
 // Field type classification sets
 // Used in addFieldSchema.superRefine to enforce type-specific constraints.
@@ -235,6 +245,7 @@ export const addFieldSchema = z
     options: z
       .array(z.string().min(1, "Option values cannot be empty"))
       .optional(),
+    optionGroups: optionGroupsSchema,
     validation: fieldValidationSchema.optional(),
     errorMessages: fieldErrorMessagesSchema.optional(),
   })
@@ -295,6 +306,7 @@ export const updateFieldSchema = z
     placeholder: z.string().max(200).optional(),
     helpText: z.string().max(500).optional(),
     options: z.array(z.string().min(1)).optional(),
+    optionGroups: optionGroupsSchema,
     validation: fieldValidationSchema.optional(),
     errorMessages: fieldErrorMessagesSchema.optional(),
     order: z.number().int().min(0).optional(),
@@ -307,6 +319,7 @@ export const updateFieldSchema = z
       data.placeholder !== undefined ||
       data.helpText !== undefined ||
       data.options !== undefined ||
+      data.optionGroups !== undefined ||
       data.validation !== undefined ||
       data.errorMessages !== undefined ||
       data.order !== undefined ||

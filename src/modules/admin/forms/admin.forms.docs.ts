@@ -14,6 +14,7 @@ import {
   updateSectionSchema,
   sectionKeyParamsSchema,
   reorderSectionsSchema,
+  optionGroupsSchema,
 } from "../../forms/form/form.schema.js";
 import { paginationSchema } from "../../../util/zod.config.js";
 
@@ -37,6 +38,7 @@ const adminFieldSchema = z.object({
   required: z.boolean(),
   order: z.number().int().min(0),
   options: z.array(z.string()),
+  optionGroups: optionGroupsSchema,
   validation: z
     .object({
       minLength: z.number().int().min(0).optional(),

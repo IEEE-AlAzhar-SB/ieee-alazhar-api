@@ -102,7 +102,7 @@ When opening a field for editing, read `field.validation?.minLength`, `field.val
 
 ## Field types (how to render each input)
 
-A form's `fields` array drives the UI. Each field has: `key`, `type`, `label`, `required`, `placeholder?`, `helpText?`, `options`, `order`, `isSystem`.
+A form's `fields` array drives the UI. Each field has: `key`, `type`, `label`, `required`, `placeholder?`, `helpText?`, `options`, `order`, `isSystem`. `optionGroups?` is an optional list of `{ title, options }` labeled groups, supported only for `select` fields (each group's options must be a subset of the field's `options`). Render them as `<optgroup>` elements in the select.
 
 | `type`     | Render as                     | Submitted value                       |
 | ---------- | ----------------------------- | ------------------------------------- |
@@ -236,6 +236,7 @@ All admin endpoints: `401` if not logged in, `403` if the session is not an admi
     "placeholder": "…",
     "helpText": "…",
     "options": ["AI", "Embedded"],
+    "optionGroups": [{ "title": "Groups", "options": ["AI"] }],
     "validation": { "minLength"?: 2, "maxLength"?: 50, "pattern"?: "…", "min"?: 0, "max"?: 100 },
     "errorMessages": { "required": "…", "pattern"?: "…", "minLength"?: "…", "maxLength"?: "…", "min"?: "…", "max"?: "…" }
   }
@@ -243,8 +244,9 @@ All admin endpoints: `401` if not logged in, `403` if the session is not an admi
   - The backend generates `key` from `label` — do **not** send `key` or `isSystem`.
   - `select`/`radio`/`checkbox` **must** include non-empty `options`; other types must not.
   - `minLength`/`maxLength`/`pattern` only for text types; `min`/`max` only for `number`.
+  - `optionGroups` is only supported for `select`; each group's `options` must be a subset of the field's `options`; group titles must be unique.
   - Returns `409` if the form already has submissions.
-- **Update field** (`PATCH /admin/forms/:slug/fields/:fieldKey`): display, validation, and organization props — `label`, `placeholder`, `helpText`, `options`, `order`, `validation`, `errorMessages`, `sectionKey` (`null` unassigns). `validation` and `errorMessages` replace the existing maps (send `{}` to clear) and affect future submissions only. **Never `type`, `required`, or `key`** (structural changes are blocked). System fields accept only `sectionKey`.
+- **Update field** (`PATCH /admin/forms/:slug/fields/:fieldKey`): display, validation, and organization props — `label`, `placeholder`, `helpText`, `options`, `order`, `validation`, `errorMessages`, `optionGroups` (select fields only; replaces the existing list, send `[]` to clear), `sectionKey` (`null` unassigns). `validation` and `errorMessages` replace the existing maps (send `{}` to clear) and affect future submissions only. **Never `type`, `required`, or `key`** (structural changes are blocked). System fields accept only `sectionKey`.
 - **Delete field** (`DELETE /admin/forms/:slug/fields/:fieldKey`): returns `409` if the form has submissions; system `_email` cannot be removed (`403`).
 - **Reorder** (`POST /api/v1/admin/forms/:slug/fields/reorder`): body `{ "orderedKeys": ["_email", "full_name", "university_id"] }` — must contain **exactly the current field keys** (no extras/omissions); `_email` can be in any order.
 

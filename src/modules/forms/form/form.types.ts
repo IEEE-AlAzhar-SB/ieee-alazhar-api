@@ -47,6 +47,13 @@ export interface IFieldErrorMessages {
   max?: string;
 }
 
+// A labeled group of options for select-type fields (optgroup-style).
+// `options` within a group must be a subset of the field's `options`.
+export interface FieldOptionGroup {
+  title: string;
+  options: string[];
+}
+
 export interface IFieldDefinition {
   // Auto-generated from label at creation. Immutable once submissions exist.
   // The service slugifies the label - admin never writes this directly.
@@ -60,6 +67,9 @@ export interface IFieldDefinition {
   // Only meaningful for select | radio | checkbox types.
   // Removing an option after submissions exist is warned, not blocked.
   options: string[];
+  // Optional labeled groups of options. Only supported for select fields.
+  // Each group's options must be a subset of `options`.
+  optionGroups?: FieldOptionGroup[];
   validation: IFieldValidation;
   errorMessages: IFieldErrorMessages;
   // true only for the _email field. Blocks deletion and reordering in the service.

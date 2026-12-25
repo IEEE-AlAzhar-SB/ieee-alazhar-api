@@ -2,6 +2,7 @@ import type { Types } from "mongoose";
 import type {
   FormStatus,
   FieldType,
+  FieldOptionGroup,
   IFieldDefinition,
   IForm,
   IFormSection,
@@ -31,6 +32,8 @@ export interface PublicFormFieldDTO {
   required: boolean;
   order: number;
   options: string[];
+  // Optional labeled groups of options (select fields only).
+  optionGroups?: FieldOptionGroup[];
   // true only for the system _email field — lets the UI style it distinctly.
   isSystem: boolean;
   // Optional reference to a section. When absent the field renders in
@@ -100,6 +103,9 @@ export const toPublicFormDTO = (
       required: field.required,
       order: field.order,
       options: field.options,
+      ...(field.optionGroups !== undefined && {
+        optionGroups: field.optionGroups,
+      }),
       isSystem: field.isSystem,
       ...(field.placeholder !== undefined && {
         placeholder: field.placeholder,

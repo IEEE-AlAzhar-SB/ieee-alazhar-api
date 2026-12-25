@@ -1,7 +1,7 @@
 import z from "../../../util/zod.config.js";
 import { registry } from "../../../util/registry.js";
 import { FIELD_TYPES, FORM_STATUSES } from "./form.types.js";
-import { slugParamsSchema } from "./form.schema.js";
+import { optionGroupsSchema, slugParamsSchema } from "./form.schema.js";
 
 // -----------------------------------------------------------------------
 // Output schemas — mirrors the public DTO (no validation/errorMessages)
@@ -23,6 +23,7 @@ const fieldSchema = z.object({
   required: z.boolean(),
   order: z.number().int().min(0),
   options: z.array(z.string()),
+  optionGroups: optionGroupsSchema,
   isSystem: z.boolean(),
   sectionKey: z.string().optional(),
 });

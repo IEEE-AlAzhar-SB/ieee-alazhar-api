@@ -3,6 +3,8 @@ import { FormModel } from "./form.model.js";
 import { SubmissionModel } from "../submission/submission.model.js";
 import {
   SYSTEM_EMAIL_KEY,
+  type FieldOptionGroup,
+  type FieldType,
   type IFieldDefinition,
   type IFieldValidation,
   type IFieldErrorMessages,
@@ -49,6 +51,38 @@ function labelToKey(label: string): string {
     .replace(/\s+/g, "_")
     .replace(/_+/g, "_")
     .replace(/^_+/, "");
+}
+
+// Validates option groups against the field's type and options.
+// - optionGroups are only supported for select fields.
+// - Each group's options must be members of the field's options.
+// - Group titles must be unique.
+function assertValidFieldOptionGroups(
+  type: FieldType,
+  options: string[],
+  groups: FieldOptionGroup[] | undefined,
+): void {
+  if (groups === undefined) return;
+  if (type !== "select") {
+    throw new ValidationError(
+      "optionGroups are only supported for select fields",
+    );
+  }
+  const optionSet = new Set(options);
+  const titles = new Set<string>();
+  for (const group of groups) {
+    if (titles.has(group.title)) {
+      throw new ValidationError(`Duplicate group title "${group.title}"`);
+    }
+    titles.add(group.title);
+    for (const opt of group.options) {
+      if (!optionSet.has(opt)) {
+        throw new ValidationError(
+          `Group option "${opt}" is not in the field's options`,
+        );
+      }
+    }
+  }
 }
 
 // -----------------------------------------------------------------------
@@ -199,6 +233,8 @@ async function addField(slug: string, input: AddFieldInput) {
     );
   }
 
+  assertValidFieldOptionGroups(input.type, input.options ?? [], input.optionGroups);
+
   const newField: IFieldDefinition = {
     key,
     type: input.type,
@@ -215,6 +251,9 @@ async function addField(slug: string, input: AddFieldInput) {
     isSystem: false,
     ...(input.placeholder !== undefined && { placeholder: input.placeholder }),
     ...(input.helpText !== undefined && { helpText: input.helpText }),
+    ...(input.optionGroups !== undefined && {
+      optionGroups: input.optionGroups,
+    }),
   };
 
   form.fields.push(newField);
@@ -306,6 +345,7 @@ async function updateField(
     }
     if (
       input.options !== undefined ||
+      input.optionGroups !== undefined ||
       input.validation !== undefined ||
       input.errorMessages !== undefined
     ) {
@@ -339,6 +379,7 @@ async function updateField(
   if (input.placeholder !== undefined) field.placeholder = input.placeholder;
   if (input.helpText !== undefined) field.helpText = input.helpText;
   if (input.options !== undefined) field.options = input.options;
+  if (input.optionGroups !== undefined) field.optionGroups = input.optionGroups;
   if (input.order !== undefined) field.order = input.order;
   // sectionKey assignment — null unassigns, string assigns to existing section.
   if (input.sectionKey !== undefined) {
@@ -365,6 +406,9 @@ async function updateField(
     // Replace (not merge) so clearing a message removes it.
     field.errorMessages = input.errorMessages as IFieldErrorMessages;
   }
+
+  // Validate option groups against the field's (possibly updated) options.
+  assertValidFieldOptionGroups(field.type, field.options, field.optionGroups);
 
   // Mongoose can't detect mutations on subdocument array elements.
   form.markModified("fields");

@@ -2,6 +2,7 @@ import { Schema, model, type HydratedDocument } from "mongoose";
 import {
   FORM_STATUSES,
   FIELD_TYPES,
+  type FieldOptionGroup,
   type IForm,
   type IFieldDefinition,
   type IFormSection,
@@ -43,6 +44,15 @@ const fieldErrorMessagesSchema = new Schema<IFieldErrorMessages>(
   { _id: false },
 );
 
+// A labeled group of options (select fields only).
+const fieldOptionGroupSchema = new Schema<FieldOptionGroup>(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 120 },
+    options: { type: [String], required: true },
+  },
+  { _id: false },
+);
+
 const sectionSchema = new Schema<IFormSection>(
   {
     key: { type: String, required: true },
@@ -64,6 +74,8 @@ const fieldDefinitionSchema = new Schema<IFieldDefinition>(
     order: { type: Number, required: true },
     // Default [] so select/radio/checkbox start empty, not absent.
     options: { type: [String], default: [] },
+    // Optional labeled option groups (select fields only).
+    optionGroups: { type: [fieldOptionGroupSchema] },
     // Factory defaults so these sub-docs are always present, never null.
     validation: { type: fieldValidationSchema, default: () => ({}) },
     errorMessages: { type: fieldErrorMessagesSchema, default: () => ({}) },
