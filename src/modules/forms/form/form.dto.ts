@@ -149,12 +149,15 @@ export interface AdminFormDTO {
   title: string;
   description?: string;
   status: FormStatus;
-  opensAt?: Date;
-  closesAt?: Date;
+  opensAt?: Date | undefined;
+  closesAt?: Date | undefined;
   submissionLimit: number | null;
   currentSubmissionCount: number;
   fields: IFieldDefinition[];
   sections: IFormSection[];
+  uniqueness?: {
+    identityFields: string[];
+  } | undefined;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -170,6 +173,7 @@ export const toAdminFormDTO = (
   currentSubmissionCount: form.currentSubmissionCount,
   fields: form.fields,
   sections: form.sections ?? [],
+  uniqueness: form.uniqueness,
   createdAt: form.createdAt,
   updatedAt: form.updatedAt,
   ...(form.sanityEventId !== undefined && {

@@ -13,6 +13,50 @@ import {
 } from "../../../errors/app.error.js";
 
 // -----------------------------------------------------------------------
+// Helper: compute registrationKey from form's identityFields and submission data
+// -----------------------------------------------------------------------
+
+/**
+ * Given a form's uniqueness.identityFields array and the validated submission data,
+ * produce a canonical string key that uniquely identifies the composite identity.
+ * e.g. if identityFields = ["_email", "childName", "track"],
+ * the key = "_email_value|childName_value|track_value"
+ * (pipe-separated; values are trimmed/lowercased where appropriate).
+ */
+function computeRegistrationKey(
+  identityFields: string[],
+  data: Record<string, unknown>,
+): string {
+  const keyParts: string[] = [];
+
+  for (const fieldKey of identityFields) {
+    const value = data[fieldKey];
+
+    if (typeof value === "string") {
+      // Normalise email fields to lower case + trim
+      if (fieldKey === SYSTEM_EMAIL_KEY) {
+        keyParts.push(value.toLowerCase().trim());
+      } else {
+        keyParts.push(value.trim());
+      }
+    } else if (Array.isArray(value)) {
+      // For select/radio/checkbox fields, join selected option values
+      const sorted = value
+        .sort()
+        .map((v) => (typeof v === "string" ? v.trim() : String(v)));
+      keyParts.push(sorted.join(","));
+    } else if (value !== undefined && value !== null) {
+      keyParts.push(String(value).trim());
+    } else {
+      // Missing field — use empty string so the key still reflects "present but empty"
+      keyParts.push("");
+    }
+  }
+
+  return keyParts.join("|");
+}
+
+// -----------------------------------------------------------------------
 // Helpers
 // -----------------------------------------------------------------------
 
@@ -148,8 +192,27 @@ async function submit(slug: string, input: SubmitFormInput) {
 
   const submitterEmail = rawEmail.toLowerCase().trim();
 
-  // �� 7. Write submission + attach image uploads ������������������������
-  // We do NOT do a pre-check read for duplicate email here.
+  // �� 7. Compute registrationKey from the form's uniqueness configuration.
+  // The form may declare additional identity fields (e.g. childName, track)
+  // beyond the base "_email". The registrationKey is a canonical string that
+  // enables per-form composite uniqueness.
+  const uniqueness = form.uniqueness?.identityFields;
+  const identityFields: string[] = uniqueness ?? [SYSTEM_EMAIL_KEY];
+  // Validate that all identityFields exist on this form's field definitions.
+  const formFieldKeys = form.fields.map((f) => f.key);
+  const invalidFields = identityFields.filter(
+    (k) => k !== SYSTEM_EMAIL_KEY && !formFieldKeys.includes(k),
+  );
+  if (invalidFields.length > 0) {
+    throw new ValidationError(
+      `Unrecognized identity field(s): ${invalidFields.join(", ")}. ` +
+        `Must be form field keys.`,
+    );
+  }
+  const registrationKey = computeRegistrationKey(identityFields, validatedData);
+
+  // �� 8. Write submission + attach image uploads ������������������������
+  // We do NOT do a pre-check read for duplicate registrationKey here.
   // A pre-check has a race window: two requests pass the read, both attempt
   // to write, one fails the unique index. The index is the hard guarantee.
   // We catch the duplicate key error and handle it explicitly below.
@@ -170,6 +233,7 @@ async function submit(slug: string, input: SubmitFormInput) {
       formId: form._id,
       formSlug: form.slug,
       submitterEmail,
+      registrationKey,
       data: validatedData,
     });
     const submissionId = String(submission._id);
@@ -200,8 +264,27 @@ async function submit(slug: string, input: SubmitFormInput) {
           $inc: { currentSubmissionCount: -1 },
         });
 
+        // Build a clear message from the identity fields that caused the clash.
+        const conflictingFields = identityFields
+          .map((k) => {
+            const v = validatedData[k];
+            if (typeof v === "string") {
+              return `${k}: ${v.toLowerCase().trim()}`;
+            }
+            if (Array.isArray(v)) {
+              const sorted = v
+                .sort()
+                .map((vv: unknown) => (typeof vv === "string" ? vv.trim() : String(vv)));
+              return `${k}: [${sorted.join(", ")}]`;
+            }
+            return `${k}: ${String(v)}`;
+          })
+          .join(", ");
+
         throw new ConflictError(
-          "You have already registered with this email address",
+          `A submission with these identity fields already exists (${conflictingFields}). ` +
+            `Each ${identityFields.length} ${identityFields.length > 1 ? "identity" : "identity"} ` +
+            `combination (email + selected fields) must be unique per form.`,
         );
       }
 
