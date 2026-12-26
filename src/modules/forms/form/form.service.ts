@@ -62,7 +62,7 @@ function assertValidFieldOptionGroups(
   options: string[],
   groups: FieldOptionGroup[] | undefined,
 ): void {
-  if (groups === undefined) return;
+  if (groups === undefined || groups.length === 0) return;
   if (type !== "select") {
     throw new ValidationError(
       "optionGroups are only supported for select fields",
