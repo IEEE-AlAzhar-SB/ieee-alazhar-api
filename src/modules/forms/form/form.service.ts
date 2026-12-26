@@ -277,6 +277,13 @@ async function removeField(slug: string, fieldKey: string) {
     );
   }
 
+  const identityFields = form.uniqueness?.identityFields ?? [SYSTEM_EMAIL_KEY];
+  if (identityFields.includes(fieldKey)) {
+    throw new ConflictError(
+      `Cannot remove field "${fieldKey}" because it is part of the form's uniqueness identity. Update the uniqueness settings first.`,
+    );
+  }
+
   // Remove and re-sequence order values so they stay contiguous from 0.
   // System field stays at 0, user fields follow in their relative order.
   const remaining = form.fields.filter((f) => f.key !== fieldKey);
@@ -466,6 +473,36 @@ async function updateFormMeta(slug: string, input: UpdateFormMetaInput) {
   return form.save();
 }
 
+async function updateUniqueness(slug: string, identityFields: string[]) {
+  const form = await FormModel.findOne({ slug });
+  if (!form) throw new NotFoundError("Form");
+
+  if (form.hasSubmissions) {
+    throw new ConflictError(
+      "Cannot change uniqueness settings once a form has received submissions",
+    );
+  }
+
+  if (!identityFields.includes(SYSTEM_EMAIL_KEY)) {
+    throw new ValidationError("identityFields must contain '_email'");
+  }
+
+  const formKeys = new Set(form.fields.map((f) => f.key));
+  const invalid = identityFields.filter((k) => !formKeys.has(k));
+  if (invalid.length > 0) {
+    throw new ValidationError(
+      `Unknown identity field(s): ${invalid.join(", ")}. Identity fields must reference existing form field keys.`,
+    );
+  }
+
+  // Dedupe while preserving order; ensure _email remains.
+  const unique = Array.from(new Set(identityFields));
+  form.uniqueness = { identityFields: unique };
+  form.markModified("uniqueness");
+
+  return form.save();
+}
+
 async function transitionStatus(slug: string, targetStatus: FormStatus) {
   const form = await FormModel.findOne({ slug });
   if (!form) throw new NotFoundError("Form");
@@ -644,6 +681,7 @@ export const FormService = {
   reorderFields,
   updateField,
   updateMeta: updateFormMeta,
+  updateUniqueness,
   transitionStatus,
   remove: deleteForm,
   addSection,

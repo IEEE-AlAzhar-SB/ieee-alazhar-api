@@ -15,6 +15,7 @@ import {
   sectionKeyParamsSchema,
   reorderSectionsSchema,
   optionGroupsSchema,
+  updateUniquenessSchema,
 } from "../../forms/form/form.schema.js";
 import { paginationSchema } from "../../../util/zod.config.js";
 
@@ -75,6 +76,11 @@ const adminFormSchema = z.object({
   currentSubmissionCount: z.number().int().min(0),
   fields: z.array(adminFieldSchema),
   sections: z.array(adminSectionSchema),
+  uniqueness: z
+    .object({
+      identityFields: z.array(z.string().min(1)),
+    })
+    .optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -215,12 +221,11 @@ registry.registerPath({
         "application/json": {
           schema: z.object({
             data: z.object({
-              uniqueness: z.object({
-                identityFields: z.array(z.string().min(1)).refine(
-                  (fields) => fields.includes(SYSTEM_EMAIL_KEY),
-                  { message: "identityFields must contain '_email'" }
-                ),
-              }),
+              uniqueness: z
+                .object({
+                  identityFields: z.array(z.string().min(1)),
+                })
+                .optional(),
             }),
           }),
         },
@@ -229,6 +234,39 @@ registry.registerPath({
     401: { description: "Unauthorized" },
     403: { description: "Admin access required" },
     404: { description: "Form not found" },
+    500: { description: "Internal server error" },
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/v1/admin/forms/{slug}/uniqueness",
+  tags: ["Admin · Forms"],
+  summary: "Update form uniqueness configuration (blocked once form has submissions)",
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: slugParamsSchema,
+    body: {
+      content: {
+        "application/json": { schema: updateUniquenessSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Uniqueness configuration updated",
+      content: {
+        "application/json": {
+          schema: z.object({ data: adminFormSchema }),
+        },
+      },
+    },
+    400: { description: "Bad request due to invalid payload" },
+    401: { description: "Unauthorized" },
+    403: { description: "Admin access required" },
+    404: { description: "Form not found" },
+    409: { description: "Cannot change uniqueness after submissions exist" },
+    422: { description: "Invalid identity field selection" },
     500: { description: "Internal server error" },
   },
 });

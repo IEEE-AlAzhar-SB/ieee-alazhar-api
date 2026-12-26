@@ -21,6 +21,7 @@ import {
   updateSectionSchema,
   sectionKeyParamsSchema,
   reorderSectionsSchema,
+  updateUniquenessSchema,
   type CreateFormInput,
   type UpdateFormMetaInput,
   type AddFieldInput,
@@ -33,6 +34,7 @@ import {
   type UpdateSectionInput,
   type SectionKeyParams,
   type ReorderSectionsInput,
+  type UpdateUniquenessInput,
 } from "../../forms/form/form.schema.js";
 import { SYSTEM_EMAIL_KEY } from "../../forms/form/form.types.js";
 import appEmitter, {
@@ -149,6 +151,28 @@ router.get(
         includePrivateData: true,
       });
       res.json({ data: { uniqueness: form.uniqueness } });
+    },
+  ),
+);
+
+// PATCH /api/v1/admin/forms/:slug/uniqueness — update form uniqueness config
+router.patch(
+  "/:slug/uniqueness",
+  validate(slugParamsSchema, "params"),
+  validate(updateUniquenessSchema, "body"),
+  generalRateLimitMiddleware,
+  asyncHandler(
+    async (
+      req: TypedRequest<UpdateUniquenessInput, SlugParams>,
+      res: Response,
+    ) => {
+      const { slug } = req.validatedParams!;
+      const form = await FormService.updateUniqueness(
+        slug,
+        req.validatedBody!.identityFields,
+      );
+      appEmitter.emitEvent(CACHE_EVENTS.FORM_UPDATED, { slug });
+      res.json({ data: toAdminFormDTO(form) });
     },
   ),
 );
