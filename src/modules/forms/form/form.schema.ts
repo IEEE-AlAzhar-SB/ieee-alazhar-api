@@ -639,6 +639,8 @@ export const uniquenessSchema = z.object({
   ),
 });
 
+export const updateUniquenessSchema = uniquenessSchema;
+
 // -----------------------------------------------------------------------
 // Section reorder schema
 // -----------------------------------------------------------------------
@@ -664,3 +666,4 @@ export type CreateSectionInput = z.infer<typeof createSectionSchema>;
 export type UpdateSectionInput = z.infer<typeof updateSectionSchema>;
 export type SectionKeyParams = z.infer<typeof sectionKeyParamsSchema>;
 export type ReorderSectionsInput = z.infer<typeof reorderSectionsSchema>;
+export type UpdateUniquenessInput = z.infer<typeof updateUniquenessSchema>;
